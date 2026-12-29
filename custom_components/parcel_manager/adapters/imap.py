@@ -1,7 +1,7 @@
 """Adapter: Home Assistant's IMAP integration -> Email.
 
 In:  an `imap_content` event from the IMAP entry picked in Configure
-Out: an Email with the body as plain text
+Out: an Email with the body as plain text, and seen_id() for "already read"
 
 The event carries the sender, subject, date and uid, and the body only when
 "text" is ticked in the IMAP entry's options (and then only the first 2 KB).
@@ -30,6 +30,21 @@ EVENT_IMAP_CONTENT = "imap_content"
 def is_from_entry(event_data: dict[str, Any], entry_id: str) -> bool:
     """True when the event came from the picked IMAP entry."""
     return event_data.get("entry_id") == entry_id
+
+
+def seen_id(event_data: dict[str, Any]) -> str:
+    """Names one email for "already read": its uid AND its date.
+
+    The uid alone isn't enough: a mailbox can hand out the same uid again
+    (e.g. after emails are deleted or the mailbox is rebuilt), and a new
+    email would then be skipped as already read.
+    """
+    uid = str(event_data.get("uid") or "")
+    if not uid:
+        return ""
+    when = event_data.get("date")
+    when = when.isoformat() if isinstance(when, datetime) else str(when or "")
+    return f"{uid}|{when}"
 
 
 def _received(value: Any) -> date | None:

@@ -276,12 +276,12 @@ class ParcelManager:
     # ---- one email -------------------------------------------------------
 
     async def _read_email(self, data: dict[str, Any]) -> None:
-        uid = str(data.get("uid") or "")
-        if uid and uid in self.state["seen_uids"]:
+        seen_id = imap.seen_id(data)
+        if seen_id and seen_id in self.state["seen_uids"]:
             return
         email = await imap.email_from_event(self.hass, data, self.cfg[CONF_IMAP_ENTRY])
-        if uid:
-            self.state["seen_uids"].append(uid)
+        if seen_id:
+            self.state["seen_uids"].append(seen_id)
         notice = read_notice(email)
         reason = ev.CARRIER_NOTICE
         if notice is None:

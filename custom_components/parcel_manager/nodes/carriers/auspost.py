@@ -84,6 +84,9 @@ _BY_DATE = re.compile(
 )
 
 
+# The "Collect from: ..." label in AusPost's emails; tried first, because
+# "Awaiting collection From <shop>" also fits the looser pattern below.
+_COLLECT_FROM_LABEL = re.compile(r"collect\s+(?:from|at)\s*:\s*([^\n]{3,80})", re.I)
 _COLLECT_PLACE = re.compile(
     r"(?:collect(?:ion)?\s*(?:it\s+)?(?:from|at|point|location)|pick\s*(?:it\s+)?up\s+(?:from|at))"
     r"\s*[:\-]?\s*([^\n]{3,80})",
@@ -145,7 +148,7 @@ def collect_place(text: str) -> str | None:
     It is spoken on panels, so anything that isn't a plain place name is
     dropped rather than read out.
     """
-    match = _COLLECT_PLACE.search(text or "")
+    match = _COLLECT_FROM_LABEL.search(text or "") or _COLLECT_PLACE.search(text or "")
     if not match:
         return None
     place = re.split(

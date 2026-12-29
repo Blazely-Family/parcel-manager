@@ -421,3 +421,14 @@ async def test_second_copy_of_a_notice_does_nothing(hass, freezer):
     assert hass.states.get("sensor.parcel_manager_last_email").attributes["reason"] == "repeat"
     answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
     assert len(answer["waiting_to_collect"]) == 1
+
+
+async def test_reused_uid_with_a_new_date_is_read(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    freezer.move_to(dt_util.parse_datetime("2027-01-05T11:00:00+11:00"))
+    BODIES["1"] = "Tracking number: 33TEST0000001\nCollect from: Example Post Shop"
+    _email(hass, "1", "Your parcel from Example Shop is ready to collect")  # same uid, new email
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "ready to collect" in phone[0].data["message"]
