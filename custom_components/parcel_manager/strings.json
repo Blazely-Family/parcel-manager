@@ -66,6 +66,13 @@
           "return": "Return",
           "unknown": "Unknown"
         }
+      },
+      "last_email": {
+        "name": "Last email",
+        "state": {
+          "read": "Read",
+          "ignored": "Ignored"
+        }
       }
     },
     "button": {
@@ -107,16 +114,28 @@
       "name": "Mark parcel as collected",
       "description": "Takes a parcel waiting at a pick-up point off the list, so its morning reminders stop.",
       "fields": {
-        "shop": {"name": "Shop", "description": "Who the parcel is from."},
-        "tracking_end": {"name": "Tracking number end", "description": "Last few characters of the tracking number."}
+        "shop": {
+          "name": "Shop",
+          "description": "Who the parcel is from."
+        },
+        "tracking_end": {
+          "name": "Tracking number end",
+          "description": "Last few characters of the tracking number."
+        }
       }
     },
     "mark_surprise": {
       "name": "Mark parcel as a surprise",
       "description": "Hides a parcel's shop, contents and tracking number everywhere. Works before the parcel is listed (the next one from that shop).",
       "fields": {
-        "shop": {"name": "Shop", "description": "Who the parcel is from."},
-        "tracking_end": {"name": "Tracking number end", "description": "Last few digits, only needed when two parcels from that shop are listed."}
+        "shop": {
+          "name": "Shop",
+          "description": "Who the parcel is from."
+        },
+        "tracking_end": {
+          "name": "Tracking number end",
+          "description": "Last few digits, only needed when two parcels from that shop are listed."
+        }
       }
     }
   }
