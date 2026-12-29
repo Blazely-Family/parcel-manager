@@ -310,7 +310,10 @@ async def test_missed_then_ready_to_collect(hass, freezer):
     BODIES["m1"] = "Tracking number: 33TEST0000777"
     _email(hass, "m1", "We missed you: your parcel from Example Shop")
     await hass.async_block_till_done()
-    assert phone == []  # missed: no alert of its own
+    assert len(phone) == 1  # missed alert (can't tell who's home: home wording)
+    assert phone[0].data["message"].startswith("Oh no, it looks like we've missed a parcel")
+    assert phone[0].data["data"] == {"tag": "parcel-manager-news"}
+    phone.clear()
     answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
     assert answer["missed"][0]["tracking_end"] == "0777"
     assert "Missed delivery" in answer["summary"]
@@ -320,3 +323,30 @@ async def test_missed_then_ready_to_collect(hass, freezer):
     assert len(phone) == 1 and "Example Post Shop" in phone[0].data["message"]
     answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
     assert answer["missed"] == [] and len(answer["waiting_to_collect"]) == 1
+
+
+async def test_missed_and_delivered_while_everyone_is_out(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    hass.states.async_set("zone.home", "0")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    BODIES["a1"] = "Tracking number: 33TEST0000555"
+    _email(hass, "a1", "We missed you: your parcel from Example Shop")
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "came while everyone was out" in phone[0].data["message"]
+    assert panels == []  # nobody home: panels stay quiet
+    BODIES["a2"] = "Tracking number: 33TEST0000555\nDelivered."
+    _email(hass, "a2", "Your parcel from Example Shop has been delivered")
+    await hass.async_block_till_done()
+    assert len(phone) == 2 and phone[1].data["message"] == (
+        "A parcel from Example Shop was delivered while everyone was out."
+    )
+    assert panels == []
+
+    hass.states.async_set("zone.home", "1")  # someone home: delivered says nothing
+    BODIES["a3"] = "Tracking number: 33TEST0000556\nExpected delivery: By Friday 08 Jan 2027"
+    _email(hass, "a3", "Your parcel from Example Shop is on its way")
+    BODIES["a4"] = "Tracking number: 33TEST0000556\nDelivered."
+    _email(hass, "a4", "Your parcel from Example Shop has been delivered")
+    await hass.async_block_till_done()
+    assert len(phone) == 2

@@ -14,12 +14,13 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 
 1. The carrier sends delivery notices to a mailbox used only for them. Most carriers let you add a second address that gets a copy.
 2. Home Assistant's built-in [IMAP integration](https://www.home-assistant.io/integrations/imap/) watches that mailbox. Parcel Manager reads each new email from it. The mailbox is never changed: nothing is marked read, moved or deleted.
-3. "On its way" adds a parcel to the list. "Coming today" marks it as due today. "Delivered" takes it off the list. "Attempted delivery" ("we missed you") keeps it as **missed**: not coming to the door and not ready to pick up yet, with no alert of its own. "Ready to collect" moves it to waiting at a pick-up point (see 7), and another "coming today" (a second attempt) moves it back. Return notices are ignored.
+3. "On its way" adds a parcel to the list. "Coming today" marks it as due today. "Delivered" takes it off the list. "Attempted delivery" ("we missed you") keeps it as **missed**: not coming to the door and not ready to pick up yet (see 8). "Ready to collect" moves it to waiting at a pick-up point (see 7), and another "coming today" (a second attempt) moves it back. Return notices are ignored.
 4. **Morning nudge.** Each day at the morning nudge time, if any parcel is coming today, or has been on its way for at least **Wait after on its way** days, and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
 5. **Same-day nudge.** A "coming today" notice that lands after the morning nudge sends the same nudge straight away.
 6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, at any time of day; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
 7. **Ready to collect.** A "ready to collect" notice tells the picked phones and panels straight away, with where and by when if the email says, whatever the gate is doing and with no Open button. Then every morning at the morning nudge time it reminds again until the parcel is collected: a "delivered" notice, or `parcel_manager.mark_collected` (e.g. by voice, "I've picked up the parcel from Example Shop"). A missed or waiting parcel never counts for gate nudges, and **Forget after** never drops it.
+8. **Missed, and delivered while out.** A "we missed you" notice tells the picked phones straight away ("Oh no, it looks like we've missed a parcel from ..."). When nobody is home it says the parcel came while everyone was out, and the panels stay quiet; otherwise the panels hear it too. A "delivered" notice while nobody is home tells the phones. "Home" is Home Assistant's Home zone (`zone.home`, people with a tracker); when it can't tell, it counts as home. Old emails read late don't set either off, and surprises are shown as "a parcel".
 
 There's no gate nudge while the gate is open.
 
@@ -146,6 +147,8 @@ custom_components/parcel_manager/
     surprise_reply.py  the spoken reply to a surprise mark
     collection.py      ready-to-collect alerts and morning reminders
     collected.py       "I've picked it up" -> off the list
+    missed_alert.py    the "we missed a parcel" alert, worded for home or away
+    delivered_away.py  the "delivered while everyone was out" alert
     tracking_end.py    a tracking number's last 4, written and spoken
     nudge.py           when to nudge
     message.py         the nudge's words
@@ -156,6 +159,7 @@ custom_components/parcel_manager/
     storage.py         saving state across restarts
     gate.py            gate closed? name, open
     notify.py          phones and panel script
+    presence.py        is anyone home? (zone.home)
     ai_task.py         ai_task.generate_data for shop emails
 ```
 
