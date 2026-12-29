@@ -8,13 +8,15 @@
           "imap_entry": "Mailbox (IMAP entry)",
           "gate": "Gate",
           "phones": "Phones",
-          "panel_script": "Panel announcement script"
+          "panel_script": "Panel announcement script",
+          "shop_reader": "Shop email reader (AI Task)"
         },
         "data_description": {
           "imap_entry": "The IMAP entry that reads the mailbox carrier notices are sent to. Use a mailbox that gets nothing else.",
           "gate": "The gate to check and open. Pick the cover that reads the gate's position sensor.",
           "phones": "Companion app phones that get the nudge, with an Open for delivery button.",
-          "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels."
+          "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels.",
+          "shop_reader": "Optional. An AI Task entity that reads delivery emails from shops, which fixed carrier rules can't. Use a local model with no Home Assistant tools. Leave empty to read carrier emails only."
         }
       }
     },
@@ -30,13 +32,15 @@
           "imap_entry": "Mailbox (IMAP entry)",
           "gate": "Gate",
           "phones": "Phones",
-          "panel_script": "Panel announcement script"
+          "panel_script": "Panel announcement script",
+          "shop_reader": "Shop email reader (AI Task)"
         },
         "data_description": {
           "imap_entry": "The IMAP entry that reads the mailbox carrier notices are sent to. Use a mailbox that gets nothing else.",
           "gate": "The gate to check and open. Pick the cover that reads the gate's position sensor.",
           "phones": "Companion app phones that get the nudge, with an Open for delivery button.",
-          "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels."
+          "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels.",
+          "shop_reader": "Optional. An AI Task entity that reads delivery emails from shops, which fixed carrier rules can't. Use a local model with no Home Assistant tools. Leave empty to read carrier emails only."
         }
       }
     }

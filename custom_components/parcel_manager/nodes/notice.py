@@ -4,8 +4,9 @@ In:  nothing (definitions only)
 Out: Email (what arrived in the mailbox), Notice (what a carrier reader made
      of it) and the notice kinds
 
-A Notice is carrier-neutral: once a carrier reader has turned an email into a
-Notice, nothing downstream needs to know which carrier sent it.
+A Notice is carrier-neutral: once a carrier reader (or the shop email reader)
+has turned an email into a Notice, nothing downstream needs to know who sent
+it.
 """
 
 from __future__ import annotations
@@ -57,3 +58,4 @@ class Notice:
     tracking: str | None  # tracking number, when the email has one
     by_date: date | None  # "expected by" date, when the email has one
     received: date | None  # the day the notice was sent
+    same_as: str | None = None  # key of a listed parcel this is about, if known

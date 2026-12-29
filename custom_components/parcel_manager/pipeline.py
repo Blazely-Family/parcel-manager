@@ -8,15 +8,19 @@ This file only connects things: it gathers inputs through the adapters, runs
 them through the nodes, and hands results to the entities and adapters. The
 rules live in nodes/.
 
-    imap_content --> adapters/imap ---> carriers.read_notice --> ledger.apply_notice --+
-                                              |                                        |
-                                              +--> nudge.nudge_for_notice ---+         |
-    clock (every 30 s) --> ledger.age_out ------------------------------------+---------+--> parcels
-                       --> nudge.morning_check_due --> nudge_for_morning --+  |
-                                                                           v  v
-                         expected.expected_parcels --> message.nudge_message --> adapters/notify
-    phone tap --> open_action.opens_gate --+
-    Open gate button ----------------------+--> adapters/gate.open_gate
+    imap_content -> adapters/imap -> Email
+        Email -> carriers.read_notice ----------------------------> Notice
+        Email -> (no carrier) shop_email nodes + adapters/ai_task -> Notice
+        Notice -> ledger.apply_notice -> parcels
+        Notice -> nudge.nudge_for_notice -> nudge
+
+    clock (every 30 s) -> ledger.age_out -> parcels
+    clock -> nudge.morning_check_due -> nudge.nudge_for_morning -> nudge
+
+    nudge: expected.expected_parcels -> message.nudge_message -> adapters/notify
+
+    phone tap -> open_action.opens_gate -+
+    Open gate button --------------------+-> adapters/gate.open_gate
 """
 
 from __future__ import annotations
@@ -31,13 +35,14 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .adapters import gate, imap, notify
+from .adapters import ai_task, gate, imap, notify
 from .adapters.storage import ParcelStore
 from .const import (
     CONF_GATE,
     CONF_IMAP_ENTRY,
     CONF_PANEL_SCRIPT,
     CONF_PHONES,
+    CONF_SHOP_READER,
     DOMAIN,
     OPEN_ACTION_TITLE,
     TICK_SECONDS,
@@ -47,7 +52,11 @@ from .nodes.expected import expected_parcels
 from .nodes.ledger import age_out, apply_notice
 from .nodes.message import nudge_message
 from .nodes.nudge import morning_check_due, nudge_for_morning, nudge_for_notice
+from .nodes.notice import Email, Notice
 from .nodes.open_action import action_id, opens_gate
+from .nodes.shop_email.build_request import build_request
+from .nodes.shop_email.looks_like_delivery import looks_like_delivery
+from .nodes.shop_email.to_notice import to_notice
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -161,7 +170,7 @@ class ParcelManager:
         email = await imap.email_from_event(self.hass, data, self.cfg[CONF_IMAP_ENTRY])
         if uid:
             self.state["seen_uids"].append(uid)
-        notice = read_notice(email)
+        notice = read_notice(email) or await self._read_shop_email(email)
         if notice is None:
             self._changed()
             return
@@ -187,6 +196,16 @@ class ParcelManager:
             today=today,
         ):
             await self._nudge(today)
+
+    async def _read_shop_email(self, email: Email) -> Notice | None:
+        """No carrier rule matched: let the AI Task read it, if one is picked."""
+        reader = self.cfg.get(CONF_SHOP_READER)
+        if not reader or not looks_like_delivery(email):
+            return None
+        today = dt_util.now().date()
+        request = build_request(email, self.parcels, today)
+        answer = await ai_task.generate(self.hass, reader, request)
+        return to_notice(answer, email, request.refs, today)
 
     # ---- the clock -------------------------------------------------------
 

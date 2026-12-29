@@ -154,3 +154,38 @@ async def test_settings_entities_exist(hass, freezer):
     assert hass.states.get("number.parcel_manager_forget_after").state == "7.0"
     assert hass.states.get("switch.parcel_manager_nudges").state == "on"
     assert hass.states.get("button.parcel_manager_open_gate_for_delivery") is not None
+
+
+async def test_shop_email_read_by_ai_task(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    asked = []
+
+    async def generate(call: ServiceCall):
+        asked.append(call.data)
+        return {"data": {"is_delivery_update": True, "shop": "Example Shop",
+                         "status": "coming_today", "tracking_number": "33TEST0000009",
+                         "expected_by": "", "same_as": "none"}}
+
+    hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
+    BODIES["9"] = "Your package is out for delivery. Tracking: 33TEST0000009"
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "shop_reader": "ai_task.test_reader"})
+    await hass.async_block_till_done()
+
+    hass.bus.async_fire("imap_content", {"entry_id": IMAP_ID, "uid": "9", "sender": "shop@example.com",
+                                         "subject": "Your order is out for delivery", "date": dt_util.now()})
+    await hass.async_block_till_done()
+    assert asked[0]["entity_id"] == "ai_task.test_reader"
+    state = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert state.state == "1"
+    assert state.attributes["parcels"][0]["tracking"] == "33TEST0000009"
+    assert len(phone) == 1  # coming today, after the morning check, gate closed
+
+    # Sign-in codes never reach the model.
+    BODIES["10"] = "Your code is 000000"
+    hass.bus.async_fire("imap_content", {"entry_id": IMAP_ID, "uid": "10", "sender": "x@example.com",
+                                         "subject": "Sign-in code", "date": dt_util.now()})
+    await hass.async_block_till_done()
+    assert len(asked) == 1

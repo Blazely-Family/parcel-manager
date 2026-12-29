@@ -9,6 +9,7 @@ A parcel is a plain dict so it can be saved as-is:
 Dates are ISO strings ("2027-01-04") so the list survives a restart.
 
 Rules
+- Matching a notice to a listed parcel: see _find().
 - Label created / on the way / coming today / exception add the parcel or
   move it along. A later "on the way" never undoes "coming today" on the
   same day.
@@ -22,6 +23,7 @@ Rules
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -49,27 +51,42 @@ Parcels = dict[str, dict[str, Any]]
 
 
 def parcel_key(notice: Notice) -> str:
-    """One key per parcel: the tracking number, else carrier + sender."""
+    """One key per parcel: the tracking number, else carrier + sender.
+
+    The tracking number alone (not carrier + number) so a shop's "shipped"
+    email and the carrier's own notices for the same parcel land on one entry.
+    """
     if notice.tracking:
-        return f"{notice.carrier}|{notice.tracking}"
-    return f"{notice.carrier}|from:{(notice.sender_name or '?').lower()}"
+        return f"track:{notice.tracking}"
+    return f"from:{notice.carrier}|{(notice.sender_name or '?').lower()}"
+
+
+def _same_name(a: str | None, b: str | None) -> bool:
+    """Loose name match: "Example Shop" == "exampleshop" == "Example-Shop"."""
+    norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
+    return bool(norm(a)) and norm(a) == norm(b)
 
 
 def _find(parcels: Parcels, notice: Notice) -> str | None:
-    """The key of the parcel this notice is about, if it's already listed.
+    """The key of the listed parcel this notice is about, or None for a new one.
 
-    A notice without a tracking number matches an earlier parcel from the
-    same carrier and sender, so a "delivered" email that leaves the number
-    out still ends the right parcel.
+    In order:
+    1. same_as: the shop email reader already matched it to a listed parcel.
+    2. The same tracking number, from any carrier or shop.
+    3. The same sender name, when one side has no tracking number, so a
+       "delivered" email that leaves the number out still ends the right
+       parcel, and a shop email without a number doesn't add a second one.
     """
-    key = parcel_key(notice)
-    if key in parcels:
-        return key
-    if notice.tracking is None and notice.sender_name:
+    if notice.same_as and notice.same_as in parcels:
+        return notice.same_as
+    if notice.tracking:
         for k, p in parcels.items():
-            if (
-                p["carrier"] == notice.carrier
-                and (p.get("sender_name") or "").lower() == notice.sender_name.lower()
+            if p.get("tracking") == notice.tracking:
+                return k
+    if notice.sender_name:
+        for k, p in parcels.items():
+            if (notice.tracking is None or p.get("tracking") is None) and _same_name(
+                p.get("sender_name"), notice.sender_name
             ):
                 return k
     return None

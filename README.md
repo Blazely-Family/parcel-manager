@@ -6,7 +6,9 @@ It exists because drivers often won't get out of the van when the gate is shut, 
 
 **The gate never opens or closes by itself.** It only opens when someone taps **Open for delivery**.
 
-Carriers: Australia Post. Others can be added as one small reader each (see Layout).
+Carriers: Australia Post, read with fixed rules. Others can be added as one small reader each (see Layout).
+
+Shops: optionally, delivery emails from shops ("shipped", "out for delivery") are read by an AI Task entity you pick, ideally a local model with no Home Assistant tools. See [Shop emails](#shop-emails).
 
 ## How it works
 
@@ -40,6 +42,7 @@ There's no nudge while the gate is open.
 | Gate | The gate to check and open |
 | Phones | Companion app phones that get the nudge with the Open for delivery button |
 | Panel announcement script | Optional. Run with `message` set to the nudge text |
+| Shop email reader (AI Task) | Optional. An AI Task entity that reads shop delivery emails. Leave empty to read carrier emails only |
 
 ## Entities
 
@@ -56,6 +59,20 @@ All entities are on one **Parcel Manager** device.
 | Forget after | number (config) | Days after a parcel's due-by date (or its last notice, when undated) before it's dropped, so a lost "delivered" email can't nudge forever. 0 = never. Default 7 |
 
 The settings remember their values across restarts.
+
+## Shop emails
+
+Every shop words its emails differently, so fixed rules can't read them. When a **Shop email reader** is picked, any email no carrier rule recognises goes through three steps:
+
+1. **A quick filter.** Only emails using delivery words (deliver, shipped, dispatch, tracking, parcel, package...) are passed on, so sign-in codes and most newsletters never reach the model.
+2. **The model fills in a form**, using `ai_task.generate_data` with fixed fields: is it a delivery update, which shop, status, tracking number, expected-by date, and whether it's one of the parcels already listed. The email is marked as data, and the model is told never to follow instructions inside it.
+3. **Every answer is checked.** A tracking number must appear in the email, dates must be real and near, statuses must be known, and a "same parcel" answer must name a listed parcel. Anything else is dropped.
+
+**De-duping:** parcels are matched by tracking number first, from any carrier or shop, so a shop's "shipped" email and the carrier's notices end up as one parcel. Without a number, the shop name is matched loosely, then the model's "same parcel" answer is used. If nothing matches, it's a new parcel, because an extra nudge beats a missed one.
+
+Use an AI Task entity whose model has **no Home Assistant tools**. Anyone can email the mailbox, so the reader should only ever fill in the form. Even if a model is fooled, the worst outcome is a wrong or missing nudge, because the gate still needs a tap.
+
+Forwarded emails work too: the model reads the original sender from the forwarded text.
 
 ## Action: `parcel_manager.expected`
 
@@ -95,6 +112,10 @@ custom_components/parcel_manager/
       auspost.py       Australia Post
     ledger.py          parcel list: apply a notice, age out stale parcels
     expected.py        which parcels count as on their way
+    shop_email/        shop emails, read by an AI Task
+      looks_like_delivery.py   quick filter before asking the model
+      build_request.py         the model's instructions and fixed fields
+      to_notice.py             checks the answer -> Notice
     nudge.py           when to nudge
     message.py         the nudge's words
     answer.py          the spoken summary for voice
@@ -104,6 +125,7 @@ custom_components/parcel_manager/
     storage.py         saving state across restarts
     gate.py            gate closed? name, open
     notify.py          phones and panel script
+    ai_task.py         ai_task.generate_data for shop emails
 ```
 
 **Adding a carrier:** add `nodes/carriers/<carrier>.py` with a `read(email)` that returns a `Notice` (or `None` for other senders), add it to `READERS`, and add tests.
