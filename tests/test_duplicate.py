@@ -33,3 +33,9 @@ def test_lists_forget_old_entries():
     recent, done = d.remember(n(DELIVERED), date(2026, 12, 1), [], [])
     recent, done = d.remember(n(ON_THE_WAY, tracking="33OTHER"), TODAY, recent, done)
     assert len(recent) == 1 and done == []
+
+
+def test_copy_read_by_the_shop_reader_matches_the_carriers_copy():
+    recent, done = d.remember(n(AWAITING_COLLECTION), TODAY, [], [])
+    shop_copy = Notice("Shop email", AWAITING_COLLECTION, "Australia Post", "33TEST1", None, TODAY)
+    assert d.check(shop_copy, TODAY, recent, done) == d.REPEAT

@@ -38,7 +38,8 @@ def _who(notice: Notice) -> str:
 
 def notice_key(notice: Notice, today: date) -> str:
     sent = (notice.received or today).isoformat()
-    return f"{notice.carrier}|{notice.kind}|{_who(notice)}|{sent}"
+    # No carrier: a copy read by the shop email reader matches the carrier's own.
+    return f"{notice.kind}|{_who(notice)}|{sent}"
 
 
 def check(notice: Notice, today: date, recent: Seen, delivered: Seen) -> str | None:
