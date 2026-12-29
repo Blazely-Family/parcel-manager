@@ -117,3 +117,12 @@ def test_contents_capped_at_five():
     email = Email("a@example.com", "Shipped", "one two three four five six seven", None)
     words = "one, two, three, four, five, six, seven"
     assert len(clean_contents(words.replace("one", "oneone"), email)) <= 5
+
+
+def test_request_names_every_status_word():
+    """Each status the reader can pick is explained, so a ready to collect email isn't read as coming today."""
+    req = build_request(EMAIL, {}, TODAY)
+    for status in ("label_created", "on_the_way", "coming_today", "delivered", "attempted",
+                   "awaiting_collection", "exception", "return"):
+        assert f"= {status}" in req.instructions
+    assert "ready to collect email is never coming_today" in req.instructions
