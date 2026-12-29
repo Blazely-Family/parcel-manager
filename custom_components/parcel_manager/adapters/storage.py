@@ -34,6 +34,7 @@ def defaults() -> dict[str, Any]:
         "checked_on": None,
         "last_notice": None,
         "gate_close_nudged_at": None,
+        "surprise_marks": [],
         "settings": {
             "nudge_time": DEFAULT_NUDGE_TIME,
             "forget_after_days": DEFAULT_FORGET_AFTER_DAYS,

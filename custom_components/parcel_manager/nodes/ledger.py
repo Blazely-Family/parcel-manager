@@ -9,7 +9,7 @@ A parcel is a plain dict so it can be saved as-is:
 Dates are ISO strings ("2027-01-04") so the list survives a restart.
 
 Rules
-- Matching a notice to a listed parcel: see _find().
+- Matching a notice to a listed parcel: see find_parcel().
 - Label created / on the way / coming today / exception add the parcel or
   move it along. A later "on the way" never undoes "coming today" on the
   same day.
@@ -61,13 +61,13 @@ def parcel_key(notice: Notice) -> str:
     return f"from:{notice.carrier}|{(notice.sender_name or '?').lower()}"
 
 
-def _same_name(a: str | None, b: str | None) -> bool:
+def same_name(a: str | None, b: str | None) -> bool:
     """Loose name match: "Example Shop" == "exampleshop" == "Example-Shop"."""
     norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
     return bool(norm(a)) and norm(a) == norm(b)
 
 
-def _find(parcels: Parcels, notice: Notice) -> str | None:
+def find_parcel(parcels: Parcels, notice: Notice) -> str | None:
     """The key of the listed parcel this notice is about, or None for a new one.
 
     In order:
@@ -85,7 +85,7 @@ def _find(parcels: Parcels, notice: Notice) -> str | None:
                 return k
     if notice.sender_name:
         for k, p in parcels.items():
-            if (notice.tracking is None or p.get("tracking") is None) and _same_name(
+            if (notice.tracking is None or p.get("tracking") is None) and same_name(
                 p.get("sender_name"), notice.sender_name
             ):
                 return k
@@ -95,7 +95,7 @@ def _find(parcels: Parcels, notice: Notice) -> str | None:
 def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
     """Return the parcel list after this notice."""
     out = {k: dict(v) for k, v in parcels.items()}
-    key = _find(out, notice)
+    key = find_parcel(out, notice)
 
     if notice.kind in _ENDS:
         if key is not None:

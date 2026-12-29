@@ -23,7 +23,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data
-    async_add_entities([OpenGateButton(manager), ClearButton(manager)])
+    async_add_entities(
+        [OpenGateButton(manager), ClearButton(manager), ClearSurprisesButton(manager)]
+    )
 
 
 class OpenGateButton(ParcelEntity, ButtonEntity):
@@ -42,3 +44,15 @@ class ClearButton(ParcelEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         self.manager.clear_parcels()
+
+
+class ClearSurprisesButton(ParcelEntity, ButtonEntity):
+    """Forget every surprise mark. Only here, never by voice."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, manager) -> None:
+        super().__init__(manager, "clear_surprises")
+
+    async def async_press(self) -> None:
+        self.manager.clear_surprises()

@@ -18,7 +18,9 @@ rules live in nodes/.
     clock -> nudge.morning_check_due -> ready.ready_today -> nudge.nudge_for_morning -> nudge
     gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
 
-    nudge: expected.expected_parcels -> ready.ready_today -> message.nudge_message -> adapters/notify
+    nudge: expected.expected_parcels -> ready.ready_today -> surprise.mask -> message.nudge_message -> adapters/notify
+    voice "X is a surprise" -> surprise.mark; new parcels -> surprise.apply_marks
+    shown anywhere (sensors, action) -> surprise.mask / surprise.mask_notice
 
     phone tap -> open_action.opens_gate -+
     Open gate button --------------------+-> adapters/gate.open_gate
@@ -54,7 +56,8 @@ from .const import (
 )
 from .nodes.carriers import read_notice
 from .nodes.expected import expected_parcels
-from .nodes.ledger import age_out, apply_notice
+from .nodes.ledger import age_out, apply_notice, find_parcel, same_name
+from .nodes import surprise
 from .nodes.message import nudge_message
 from .nodes.nudge import (
     gate_close_parcels,
@@ -114,6 +117,17 @@ class ParcelManager:
         )
 
     @property
+    def shown(self) -> list[dict[str, Any]]:
+        """Expected parcels as safe to show anywhere: surprises masked."""
+        return [surprise.mask(p) for p in self.expected]
+
+    @property
+    def surprise_count(self) -> int:
+        """Surprise parcels listed + marks still waiting (never their names)."""
+        listed = sum(1 for p in self.parcels.values() if p.get("surprise"))
+        return listed + len(self.state["surprise_marks"])
+
+    @property
     def last_notice(self) -> dict[str, Any] | None:
         return self.state["last_notice"]
 
@@ -162,6 +176,33 @@ class ParcelManager:
         self.state["parcels"] = {}
         self._changed()
 
+    def mark_surprise(self, shop: str, tracking_end: str | None) -> tuple[str, int]:
+        """Voice: "the parcel from X is a surprise". Returns (result, how many fit)."""
+        parcels, marks, result, fits = surprise.mark(
+            self.parcels, self.state["surprise_marks"], shop, tracking_end,
+            dt_util.now().date(),
+        )
+        self.state["parcels"], self.state["surprise_marks"] = parcels, marks
+        if result == surprise.MARKED and self.state["last_notice"]:
+            last = self.state["last_notice"]
+            if any(p.get("surprise") and (
+                (last.get("tracking") and p.get("tracking") == last.get("tracking"))
+                or same_name(p.get("sender_name"), last.get("sender_name"))
+            ) for p in parcels.values()):
+                self.state["last_notice"] = surprise.mask_notice(last)
+        self._changed()
+        return result, fits
+
+    def clear_surprises(self) -> None:
+        """Device page only: forget every surprise mark (not offered by voice)."""
+        self.state["surprise_marks"] = []
+        self.state["parcels"] = {
+            k: {**p, "surprise": False} for k, p in self.parcels.items()
+        }
+        if self.state["last_notice"]:
+            self.state["last_notice"].pop("surprise", None)
+        self._changed()
+
     async def open_gate(self) -> None:
         await gate.open_gate(self.hass, self.gate_entity)
 
@@ -205,7 +246,18 @@ class ParcelManager:
             return
 
         today = dt_util.now().date()
-        self.state["parcels"] = apply_notice(self.parcels, notice, today)
+        before = find_parcel(self.parcels, notice)
+        was_surprise = before is not None and self.parcels[before].get("surprise")
+        parcels, marks = surprise.apply_marks(
+            apply_notice(self.parcels, notice, today),
+            self.state["surprise_marks"],
+            today,
+        )
+        self.state["parcels"], self.state["surprise_marks"] = parcels, marks
+        after = find_parcel(parcels, notice)
+        is_surprise = was_surprise or (
+            after is not None and parcels[after].get("surprise")
+        )
         self.state["last_notice"] = {
             "carrier": notice.carrier,
             "kind": notice.kind,
@@ -215,6 +267,8 @@ class ParcelManager:
             "subject": email.subject,
             "at": dt_util.now().isoformat(),
         }
+        if is_surprise:
+            self.state["last_notice"] = surprise.mask_notice(self.state["last_notice"])
         self._changed()
 
         if nudge_for_notice(
@@ -242,8 +296,9 @@ class ParcelManager:
         now = dt_util.as_local(now)
         today = now.date()
         aged = age_out(self.parcels, today, int(self.settings["forget_after_days"]))
-        if aged != self.parcels:
-            self.state["parcels"] = aged
+        aged, marks = surprise.apply_marks(aged, self.state["surprise_marks"], today)
+        if aged != self.parcels or marks != self.state["surprise_marks"]:
+            self.state["parcels"], self.state["surprise_marks"] = aged, marks
             self._changed()
 
         checked_today = self.state["checked_on"] == today.isoformat()
@@ -291,7 +346,8 @@ class ParcelManager:
         if not expected:
             return
         title, message = nudge_message(
-            expected, gate.name(self.hass, self.gate_entity)
+            [surprise.mask(p) for p in expected],
+            gate.name(self.hass, self.gate_entity),
         )
         await notify.send_to_phones(
             self.hass,

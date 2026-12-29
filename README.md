@@ -55,6 +55,8 @@ All entities are on one **Parcel Manager** device.
 | Last notice | sensor | Kind of the last carrier email read (on its way, coming today, delivered...), with its subject and time |
 | Open gate for delivery | button | Opens the gate (only if it's closed) |
 | Clear parcel list | button (config) | Forgets every listed parcel, e.g. after a misread |
+| Surprises | sensor (diagnostic) | How many surprises are set, listed or waiting. Never says what they are |
+| Clear surprises | button (config) | Forgets every surprise mark, so those parcels show in full again |
 | Nudges | switch (config) | Off = keep tracking, but nudge nobody |
 | Morning nudge | time (config) | Time of the daily nudge. Default 08:15 |
 | Wait after on its way | number (config) | Days after a parcel's first "on its way" notice before the morning nudge counts it. "Coming today" always counts. Default 2 |
@@ -90,6 +92,16 @@ sequence:
     response_variable: parcels
 ```
 
+## Surprises: `parcel_manager.mark_surprise`
+
+Say a parcel from a shop is a surprise, and Parcel Manager hides its shop, contents and tracking number everywhere: the parcel list sensor, the last notice sensor (subject included), nudges, panel announcements and `parcel_manager.expected`. It shows up as just "a parcel" and still counts for the gate.
+
+- `shop` (required): who it's from, matched loosely. `tracking_end` (optional): the number's last few digits, only needed when two parcels from that shop are listed (the reply asks for them).
+- Mark it early: if nothing from that shop is listed yet, the **next** parcel from it becomes the surprise. A mark nobody matches expires after 60 days. Home Assistant's history keeps what a sensor showed before it was marked, so marking before the first email is the reliable way.
+- Returns `result` (marked, waiting, which_one, nothing) and `reply_with`, one spoken sentence.
+- There's no un-mark action on purpose, because a voice assistant can't tell who's asking. Use the **Clear surprises** button. It clears every mark at once.
+- A surprise ends when its parcel leaves the list (delivered, collected or forgotten).
+
 ## Security
 
 - The phone button needs the phone to be unlocked before it runs.
@@ -122,6 +134,8 @@ custom_components/parcel_manager/
       to_notice.py             checks the answer -> Notice
       clean_contents.py        keeps item names short, plain and from the email
     ready.py           which parcels count today (on its way waits a few days)
+    surprise.py        surprise marks, and masking them wherever shown
+    surprise_reply.py  the spoken reply to a surprise mark
     nudge.py           when to nudge
     message.py         the nudge's words
     answer.py          the spoken summary for voice

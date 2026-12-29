@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -28,7 +29,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data
-    async_add_entities([ExpectedSensor(manager), LastNoticeSensor(manager)])
+    async_add_entities(
+        [ExpectedSensor(manager), LastNoticeSensor(manager), SurprisesSensor(manager)]
+    )
 
 
 class ExpectedSensor(ParcelEntity, SensorEntity):
@@ -47,7 +50,7 @@ class ExpectedSensor(ParcelEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
             "parcels": [
-                {k: p.get(k) for k in _PARCEL_FIELDS} for p in self.manager.expected
+                {k: p.get(k) for k in _PARCEL_FIELDS} for p in self.manager.shown
             ]
         }
 
@@ -70,3 +73,16 @@ class LastNoticeSensor(ParcelEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         last = self.manager.last_notice or {}
         return {k: v for k, v in last.items() if k != "kind"}
+
+
+class SurprisesSensor(ParcelEntity, SensorEntity):
+    """How many surprises are set (listed + waiting). Never says what they are."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, manager) -> None:
+        super().__init__(manager, "surprises")
+
+    @property
+    def native_value(self) -> int:
+        return self.manager.surprise_count

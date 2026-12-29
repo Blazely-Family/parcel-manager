@@ -50,6 +50,9 @@
       "expected": {
         "name": "Expected parcels"
       },
+      "surprises": {
+        "name": "Surprises"
+      },
       "last_notice": {
         "name": "Last notice",
         "state": {
@@ -71,6 +74,9 @@
       },
       "clear_parcels": {
         "name": "Clear parcel list"
+      },
+      "clear_surprises": {
+        "name": "Clear surprises"
       }
     },
     "switch": {
@@ -96,6 +102,14 @@
     "expected": {
       "name": "Expected parcels",
       "description": "Lists the parcels on their way, with a short spoken summary. Read-only."
+    },
+    "mark_surprise": {
+      "name": "Mark parcel as a surprise",
+      "description": "Hides a parcel's shop, contents and tracking number everywhere. Works before the parcel is listed (the next one from that shop).",
+      "fields": {
+        "shop": {"name": "Shop", "description": "Who the parcel is from."},
+        "tracking_end": {"name": "Tracking number end", "description": "Last few digits, only needed when two parcels from that shop are listed."}
+      }
     }
   }
 }

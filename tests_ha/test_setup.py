@@ -228,3 +228,38 @@ async def test_gate_closing_with_parcel_nudges(hass, freezer):
     await hass.async_block_till_done()
     assert len(phone) == 1
     assert hass.states.get("time.parcel_manager_on_the_way_nudges_until") is None
+
+
+async def test_surprise_marked_early_stays_hidden(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    reply = await hass.services.async_call(
+        DOMAIN, "mark_surprise", {"shop": "Example Shop"}, blocking=True, return_response=True
+    )
+    assert reply["result"] == "waiting"
+    assert hass.states.get("sensor.parcel_manager_surprises").state == "1"
+
+    _email(hass, "1", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
+    listed = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert listed.state == "1"
+    assert listed.attributes["parcels"][0]["sender_name"] is None
+    assert listed.attributes["parcels"][0]["tracking"] is None
+    last = hass.states.get("sensor.parcel_manager_last_notice")
+    assert last.state == "coming_today"
+    assert "Example" not in str(last.attributes)
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["summary"] == "Coming today: a parcel."
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "Example" not in phone[0].data["message"]
+    assert "Example" not in panels[0].data["variables"]["message"]
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.parcel_manager_clear_surprises"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.parcel_manager_surprises").state == "0"
+    listed = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert listed.attributes["parcels"][0]["sender_name"] == "Example Shop"
