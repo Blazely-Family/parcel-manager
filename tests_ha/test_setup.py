@@ -291,7 +291,7 @@ async def test_ready_to_collect_alerts_then_reminds_until_collected(hass, freeze
     freezer.move_to(dt_util.parse_datetime("2027-01-05T08:15:10+11:00"))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert len(phone) == 2 and "ready to collect" in phone[1].data["message"]
+    assert len(phone) == 2 and phone[1].data["message"].startswith("There's still a parcel")
 
     reply = await hass.services.async_call(
         DOMAIN, "mark_collected", {"tracking_end": "0908"}, blocking=True, return_response=True
@@ -471,3 +471,39 @@ async def test_shop_reader_ready_to_collect_keeps_place_for_a_surprise(hass, fre
     assert waiting[0]["sender_name"] is None  # still a surprise
     assert any("Sampletown Post Office" in c.data["message"] for c in phone)
     assert not any("Example" in c.data["message"] for c in phone)
+
+
+async def test_reminder_skips_alert_day_and_uses_checked_fresh_words(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    lines = ["Still waiting for you at Example Post Shop, that parcel is!", "A parcel is still waiting."]
+
+    async def generate(call: ServiceCall):
+        return {"data": {"line": lines.pop(0)}}
+
+    hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "shop_reader": "ai_task.test_reader"})
+    await hass.async_block_till_done()
+    BODIES["w1"] = "Tracking number: 33TEST0000911\nCollect from: Example Post Shop"
+    _email(hass, "w1", "Your parcel from Example Shop is ready to collect")
+    await hass.async_block_till_done()
+    assert len(phone) == 1  # the alert, before 8:15
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 1  # same day: no reminder
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-05T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert phone[1].data["message"] == "Still waiting for you at Example Post Shop, that parcel is!"
+    assert panels[-1].data["variables"]["message"] == phone[1].data["message"]
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-06T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    # The second line left out the place, so the plain words are used.
+    assert phone[2].data["message"] == (
+        "There's still a parcel from Example Shop waiting to be picked up from Example Post Shop."
+    )

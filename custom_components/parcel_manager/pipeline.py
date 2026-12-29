@@ -21,7 +21,7 @@ rules live in nodes/.
 
     clock (every 30 s) -> ledger.age_out -> parcels
     clock -> nudge.morning_check_due -> ready.ready_today -> nudge.nudge_for_morning -> nudge
-    clock -> nudge.morning_check_due -> collection.waiting_parcels -> collection.reminder_message -> adapters/notify (no button)
+    clock -> nudge.morning_check_due -> collection.reminder_due -> reminder_words (AI Task, checked; plain if not) -> adapters/notify (no button)
     voice "picked it up" -> collected.mark_collected
     gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
     gate-close and same-day nudges only when delivery_hours.in_delivery_hours
@@ -63,14 +63,16 @@ from .const import (
     TICK_SECONDS,
 )
 from .nodes.carriers import read_notice
+from .nodes.collection import TITLE as TITLE_COLLECT
 from .nodes.collection import (
     collection_alert_due,
     collection_message,
     missed_parcels,
-    reminder_message,
+    reminder_due,
     waiting_parcels,
 )
 from .nodes.collected import mark_collected
+from .nodes import reminder_words
 from .nodes import duplicate
 from .nodes import email_verdict as ev
 from .nodes.delivery_hours import in_delivery_hours
@@ -408,7 +410,9 @@ class ParcelManager:
             ready=self.ready(today),
         ):
             await self._nudge(today)
-        if self.settings["nudges_on"] and self.waiting:
+        if reminder_due(
+            bool(self.settings["nudges_on"]), self.waiting, self.state.get("collect_alerted_on"), today
+        ):
             await self._collection_alert(today, None, reminder=True)
 
     # ---- the gate ----------------------------------------------------------
@@ -473,9 +477,11 @@ class ParcelManager:
         reminder=True is the morning reminder about everything still waiting.
         """
         if reminder:
-            title, message = reminder_message(self.waiting, today)
+            title, message = TITLE_COLLECT, await self._reminder_line(today)
         else:
             title, message = collection_message(parcel, today)
+            self.state["collect_alerted_on"] = today.isoformat()
+            self._changed()
         await notify.send_to_phones(
             self.hass,
             list(self.cfg.get(CONF_PHONES) or []),
@@ -488,6 +494,26 @@ class ParcelManager:
         await notify.announce_on_panels(
             self.hass, self.cfg.get(CONF_PANEL_SCRIPT), message
         )
+
+    async def _reminder_line(self, today: date) -> str:
+        """Fresh words from the AI Task when one is picked; checked, else plain."""
+        waiting = self.waiting
+        reader = self.cfg.get(CONF_SHOP_READER)
+        if reader:
+            hidden = [
+                p.get("sender_name") or ""
+                for p in self.parcels.values()
+                if p.get("surprise")
+            ]
+            instructions, structure = reminder_words.build_request(waiting, today)
+            answer = await ai_task.generate_data(
+                self.hass, reader, "Parcel Manager: word a pick-up reminder",
+                instructions, structure, timeout=60,
+            )
+            line = reminder_words.check_line(answer, waiting, hidden, today)
+            if line:
+                return line
+        return reminder_words.plain_line(waiting, today)
 
     async def _tell(self, title: str, message: str, panels: bool) -> None:
         """A news alert (missed, delivered while out): no button, own tag."""

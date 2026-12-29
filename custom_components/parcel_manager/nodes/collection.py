@@ -15,9 +15,10 @@ don't set it off.
 missed_parcels() lists parcels whose delivery was missed but that aren't
 ready to pick up yet (shown to voice, no alert of their own).
 
-waiting_parcels() and reminder_message() are for the morning reminder:
-every day at the morning nudge time while anything is waiting to be
-collected, whatever the gate is doing.
+waiting_parcels() and reminder_due() are for the morning reminder: every
+day at the morning nudge time while anything is waiting to be collected,
+whatever the gate is doing, except on the day the pick-up alert itself went
+out. Its words come from reminder_words.
 """
 
 from __future__ import annotations
@@ -37,17 +38,23 @@ def collection_alert_due(enabled: bool, notice: Notice, today: date) -> bool:
     return notice.received is None or notice.received == today
 
 
-def _by(collect_by: str | None, today: date) -> str:
+def by_words(collect_by: str | None, today: date) -> str:
+    """The collect-by day in words, e.g. "by Friday 8 January", or ""."""
     if not collect_by:
         return ""
     day = date.fromisoformat(collect_by)
     if day < today:
-        return f", which was due by {day.strftime('%A')} {day.day} {day.strftime('%B')}"
+        return f"which was due by {day.strftime('%A')} {day.day} {day.strftime('%B')}"
     if day == today:
-        return ", by today"
+        return "by today"
     if day == today + timedelta(days=1):
-        return ", by tomorrow"
-    return f", by {day.strftime('%A')} {day.day} {day.strftime('%B')}"
+        return "by tomorrow"
+    return f"by {day.strftime('%A')} {day.day} {day.strftime('%B')}"
+
+
+def _by(collect_by: str | None, today: date) -> str:
+    words = by_words(collect_by, today)
+    return f", {words}" if words else ""
 
 
 def collection_message(parcel: dict[str, Any] | None, today: date) -> tuple[str, str]:
@@ -66,11 +73,9 @@ def waiting_parcels(parcels: Parcels) -> list[dict[str, Any]]:
     return sorted(waiting, key=lambda p: p.get("collect_by") or "9999-12-31")
 
 
-def reminder_message(waiting: list[dict[str, Any]], today: date) -> tuple[str, str]:
-    """The morning reminder: one parcel in full, or how many are waiting."""
-    if len(waiting) == 1:
-        return TITLE, collection_message(waiting[0], today)[1]
-    return TITLE, f"{len(waiting)} parcels are waiting to be collected."
+def reminder_due(enabled: bool, waiting: list[dict[str, Any]], alerted_on: str | None, today: date) -> bool:
+    """The morning reminder: anything waiting, and no pick-up alert went out today."""
+    return enabled and bool(waiting) and alerted_on != today.isoformat()
 
 
 def missed_parcels(parcels: Parcels) -> list[dict[str, Any]]:
