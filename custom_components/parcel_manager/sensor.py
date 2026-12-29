@@ -5,6 +5,8 @@ Expected parcels: how many parcels are on the way or coming today. The
 most pressing first.
 Last notice: the kind of the last carrier email read (e.g. on_the_way,
 delivered), with who it was from, its subject and when it was read.
+Last email: read or ignored for the last email of any kind, and why
+(diagnostic; never the subject, which may hold a sign-in code).
 """
 
 from __future__ import annotations
@@ -30,7 +32,12 @@ async def async_setup_entry(
 ) -> None:
     manager = entry.runtime_data
     async_add_entities(
-        [ExpectedSensor(manager), LastNoticeSensor(manager), SurprisesSensor(manager)]
+        [
+            ExpectedSensor(manager),
+            LastNoticeSensor(manager),
+            LastEmailSensor(manager),
+            SurprisesSensor(manager),
+        ]
     )
 
 
@@ -80,6 +87,27 @@ class LastNoticeSensor(ParcelEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         last = self.manager.last_notice or {}
         return {k: v for k, v in last.items() if k != "kind"}
+
+
+class LastEmailSensor(ParcelEntity, SensorEntity):
+    """What was decided about the last email, and why (see email_verdict)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["read", "ignored"]
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, manager) -> None:
+        super().__init__(manager, "last_email")
+
+    @property
+    def native_value(self) -> str | None:
+        last = self.manager.last_email
+        return last["result"] if last else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        last = self.manager.last_email or {}
+        return {k: v for k, v in last.items() if k != "result"}
 
 
 class SurprisesSensor(ParcelEntity, SensorEntity):

@@ -9,6 +9,7 @@ them through the nodes, and hands results to the entities and adapters. The
 rules live in nodes/.
 
     imap_content -> adapters/imap -> Email
+        every email -> email_verdict -> Last email sensor + one log line
         Email -> carriers.read_notice ----------------------------> Notice
         Email -> (no carrier) shop_email nodes + adapters/ai_task -> Notice
         Notice -> ledger.apply_notice -> parcels
@@ -68,6 +69,7 @@ from .nodes.collection import (
     waiting_parcels,
 )
 from .nodes.collected import mark_collected
+from .nodes import email_verdict as ev
 from .nodes.delivered_away import delivered_away_due, delivered_message
 from .nodes.missed_alert import missed_alert_due, missed_message
 from .nodes.expected import expected_parcels
@@ -155,6 +157,10 @@ class ParcelManager:
     @property
     def last_notice(self) -> dict[str, Any] | None:
         return self.state["last_notice"]
+
+    @property
+    def last_email(self) -> dict[str, Any] | None:
+        return self.state.get("last_email")
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -272,9 +278,12 @@ class ParcelManager:
         email = await imap.email_from_event(self.hass, data, self.cfg[CONF_IMAP_ENTRY])
         if uid:
             self.state["seen_uids"].append(uid)
-        notice = read_notice(email) or await self._read_shop_email(email)
+        notice = read_notice(email)
+        reason = ev.CARRIER_NOTICE
         if notice is None:
-            self._changed()
+            notice, reason = await self._read_shop_email(email)
+        if notice is None:
+            self._record_verdict(ev.verdict(reason, email))
             return
 
         today = dt_util.now().date()
@@ -302,7 +311,7 @@ class ParcelManager:
         }
         if is_surprise:
             self.state["last_notice"] = surprise.mask_notice(self.state["last_notice"])
-        self._changed()
+        self._record_verdict(ev.verdict(reason, email, notice, bool(is_surprise)))
 
         if nudge_for_notice(
             enabled=bool(self.settings["nudges_on"]),
@@ -330,15 +339,34 @@ class ParcelManager:
             title, message = delivered_message(listed_before, notice, hide)
             await self._tell(title, message, panels=False)
 
-    async def _read_shop_email(self, email: Email) -> Notice | None:
-        """No carrier rule matched: let the AI Task read it, if one is picked."""
+    async def _read_shop_email(self, email: Email) -> tuple[Notice | None, str]:
+        """No carrier rule matched: let the AI Task read it, if one is picked.
+
+        Returns the Notice (or None) and the reason code (see email_verdict).
+        """
         reader = self.cfg.get(CONF_SHOP_READER)
-        if not reader or not looks_like_delivery(email):
-            return None
+        if not reader:
+            return None, ev.NO_SHOP_READER
+        if not looks_like_delivery(email):
+            return None, ev.NO_DELIVERY_WORDS
         today = dt_util.now().date()
         request = build_request(email, self.parcels, today)
         answer = await ai_task.generate(self.hass, reader, request)
-        return to_notice(answer, email, request.refs, today)
+        notice = to_notice(answer, email, request.refs, today)
+        if notice is None:
+            return None, ev.shop_reason(answer)
+        return notice, ev.SHOP_NOTICE
+
+    def _record_verdict(self, verdict: dict[str, Any]) -> None:
+        """Keep it for the Last email sensor and log one line (no subject)."""
+        self.state["last_email"] = {**verdict, "at": dt_util.now().isoformat()}
+        _LOGGER.info(
+            "Email from %s: %s (%s)",
+            verdict["from"] or "a hidden sender",
+            verdict["result"],
+            verdict["detail"],
+        )
+        self._changed()
 
     # ---- the clock -------------------------------------------------------
 

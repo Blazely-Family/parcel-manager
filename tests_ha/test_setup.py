@@ -350,3 +350,24 @@ async def test_missed_and_delivered_while_everyone_is_out(hass, freezer):
     _email(hass, "a4", "Your parcel from Example Shop has been delivered")
     await hass.async_block_till_done()
     assert len(phone) == 2
+
+
+async def test_last_email_says_why_without_the_subject(hass, freezer):
+    await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    BODIES["c1"] = "Your sign-in code is 987654."
+    hass.bus.async_fire(
+        "imap_content",
+        {"entry_id": IMAP_ID, "uid": "c1", "sender": "Example <no-reply@login.example>",
+         "subject": "Your code 987654", "date": dt_util.now(), "initial": False},
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.parcel_manager_last_email")
+    assert state.state == "ignored"
+    assert state.attributes["reason"] == "no_shop_reader"
+    assert state.attributes["from"] == "login.example"
+    assert "987654" not in str(state.attributes)
+
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.parcel_manager_last_email")
+    assert state.state == "read" and state.attributes["kind"] == "on_the_way"

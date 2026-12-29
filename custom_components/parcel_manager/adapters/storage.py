@@ -33,6 +33,7 @@ def defaults() -> dict[str, Any]:
         "seen_uids": [],
         "checked_on": None,
         "last_notice": None,
+        "last_email": None,  # what was decided about the last email (email_verdict)
         "gate_close_nudged_at": None,
         "surprise_marks": [],
         "settings": {

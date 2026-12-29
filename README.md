@@ -24,6 +24,8 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 
 There's no gate nudge while the gate is open.
 
+**Why was an email ignored?** The **Last email** sensor (diagnostic) says `read` or `ignored` for the last email of any kind, with a reason (for example "The shop email reader said it isn't a delivery update") and the sender's domain. Each email also gets one log line at info level. Neither ever shows the subject or body, since the mailbox may get sign-in codes, and a surprise parcel's sender is left out.
+
 ## What you need
 
 - A mailbox that only gets carrier notices, with IMAP access (e.g. an app password)
@@ -135,6 +137,7 @@ custom_components/parcel_manager/
     carriers/          one reader per carrier: email -> Notice
       __init__.py      the list of readers (add a carrier here)
       auspost.py       Australia Post
+    email_verdict.py   read or ignored, and why (Last email sensor, log)
     ledger.py          parcel list: apply a notice, age out stale parcels
     expected.py        which parcels count as on their way
     shop_email/        shop emails, read by an AI Task
