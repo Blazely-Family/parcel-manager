@@ -1,0 +1,59 @@
+"""Node: should we nudge someone to open the gate now?
+
+In:  the clock, the morning nudge time, whether the morning check has already
+     run today, the expected parcels, whether the gate is closed, whether
+     nudges are switched on, and (for a fresh notice) that notice
+Out: True / False
+
+Two moments can nudge:
+- morning_check_due(): once a day, at the morning nudge time (or the first
+  moment after it, e.g. after a restart). The pipeline marks the day as
+  checked whether or not a nudge went out, so opening the gate at 8:10 and
+  closing it at 9 doesn't set off a late "morning" nudge.
+  nudge_for_morning() then says whether that check sends one.
+- nudge_for_notice(): a notice that lands after the morning check and says
+  the parcel is coming today (or is on the way and due by today). Before the
+  morning check, the morning nudge covers it.
+
+Neither nudges while the gate is open: there's nothing to do.
+"""
+
+from __future__ import annotations
+
+from datetime import date, time
+from typing import Any
+
+from .notice import COMING_TODAY, ON_THE_WAY, Notice
+
+
+def morning_check_due(now: time, nudge_time: time, checked_today: bool) -> bool:
+    """True once the morning nudge time has passed and today isn't checked yet."""
+    return not checked_today and now >= nudge_time
+
+
+def nudge_for_morning(
+    enabled: bool, gate_closed: bool, expected: list[dict[str, Any]]
+) -> bool:
+    """True when the morning check should send a nudge."""
+    return enabled and gate_closed and bool(expected)
+
+
+def nudge_for_notice(
+    enabled: bool,
+    gate_closed: bool,
+    checked_today: bool,
+    notice: Notice,
+    today: date,
+) -> bool:
+    """True when a fresh notice should nudge straight away."""
+    if not (enabled and gate_closed and checked_today):
+        return False
+    if notice.received is not None and notice.received != today:
+        return False  # an old email read late, e.g. after a restart
+    if notice.kind == COMING_TODAY:
+        return True
+    return (
+        notice.kind == ON_THE_WAY
+        and notice.by_date is not None
+        and notice.by_date <= today
+    )

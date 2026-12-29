@@ -1,0 +1,79 @@
+"""Tests for the parcel list."""
+
+from datetime import date
+
+from nodes.ledger import (
+    STATUS_COMING_TODAY,
+    STATUS_ON_THE_WAY,
+    age_out,
+    apply_notice,
+)
+from nodes.notice import (
+    COMING_TODAY,
+    DELIVERED,
+    EXCEPTION,
+    LABEL_CREATED,
+    ON_THE_WAY,
+    RETURN,
+    Notice,
+)
+
+MON, TUE = date(2027, 1, 4), date(2027, 1, 5)
+
+
+def notice(kind, tracking="T1", who="Example Shop", by=None):
+    return Notice("Carrier", kind, who, tracking, by, MON)
+
+
+def test_on_the_way_adds_a_parcel():
+    p = apply_notice({}, notice(ON_THE_WAY, by=date(2027, 1, 8)), MON)
+    (parcel,) = p.values()
+    assert parcel["status"] == STATUS_ON_THE_WAY
+    assert parcel["by_date"] == "2027-01-08"
+
+
+def test_delivered_removes_it():
+    p = apply_notice({}, notice(ON_THE_WAY), MON)
+    assert apply_notice(p, notice(DELIVERED), TUE) == {}
+
+
+def test_delivered_without_number_matches_by_sender():
+    p = apply_notice({}, notice(ON_THE_WAY), MON)
+    assert apply_notice(p, notice(DELIVERED, tracking=None), TUE) == {}
+
+
+def test_returns_change_nothing():
+    p = apply_notice({}, notice(ON_THE_WAY), MON)
+    assert apply_notice(p, notice(RETURN), MON) == p
+
+
+def test_coming_today_then_on_the_way_same_day_stays_today():
+    p = apply_notice({}, notice(COMING_TODAY), MON)
+    p = apply_notice(p, notice(ON_THE_WAY), MON)
+    assert next(iter(p.values()))["status"] == STATUS_COMING_TODAY
+
+
+def test_label_moves_on_and_exception_keeps_status():
+    p = apply_notice({}, notice(LABEL_CREATED), MON)
+    p = apply_notice(p, notice(ON_THE_WAY), MON)
+    p = apply_notice(p, notice(EXCEPTION), MON)
+    assert next(iter(p.values()))["status"] == STATUS_ON_THE_WAY
+
+
+def test_input_is_not_changed():
+    p = apply_notice({}, notice(ON_THE_WAY), MON)
+    before = {k: dict(v) for k, v in p.items()}
+    apply_notice(p, notice(COMING_TODAY), MON)
+    assert p == before
+
+
+def test_coming_today_lapses_next_day():
+    p = apply_notice({}, notice(COMING_TODAY), MON)
+    assert next(iter(age_out(p, TUE, 7).values()))["status"] == STATUS_ON_THE_WAY
+
+
+def test_forgotten_after_days_past_due():
+    p = apply_notice({}, notice(ON_THE_WAY, by=date(2027, 1, 8)), MON)
+    assert age_out(p, date(2027, 1, 15), 7) != {}
+    assert age_out(p, date(2027, 1, 16), 7) == {}
+    assert age_out(p, date(2027, 3, 1), 0) != {}

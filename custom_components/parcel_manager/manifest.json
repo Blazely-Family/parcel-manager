@@ -1,0 +1,17 @@
+{
+  "domain": "parcel_manager",
+  "name": "Parcel Manager",
+  "after_dependencies": [
+    "imap",
+    "mobile_app",
+    "script"
+  ],
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/Blazely-Family/parcel-manager",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Blazely-Family/parcel-manager/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

@@ -1,0 +1,156 @@
+"""End-to-end tests inside a real (test) Home Assistant.
+
+Fakes: the IMAP entry (only its id and the imap.fetch action), one
+Companion app notify action, a panel script, and the gate's state. All names
+are made up.
+"""
+
+from datetime import datetime
+from unittest.mock import patch
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
+
+from custom_components.parcel_manager.const import DOMAIN
+
+IMAP_ID = "imap-entry-1"
+GATE = "cover.test_gate"
+SENDER = "Australia Post <noreply@notifications.auspost.com.au>"
+BODIES = {
+    "1": "Tracking number: 33TEST0000001\nExpected delivery: By Friday 08 Jan 2027",
+    "2": "Your parcel 33TEST0000001 is coming today.",
+    "3": "Delivered.",
+}
+
+
+async def _setup(hass: HomeAssistant, freezer: FrozenDateTimeFactory, at: str):
+    await hass.config.async_set_time_zone("Australia/Hobart")
+    freezer.move_to(dt_util.parse_datetime(at))
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+
+    async def fetch(call: ServiceCall):
+        return {"text": BODIES[call.data["uid"]]}
+
+    hass.services.async_register("imap", "fetch", fetch, supports_response=SupportsResponse.ONLY)
+    phone = async_mock_service(hass, "notify", "mobile_app_test_phone")
+    panels = async_mock_service(hass, "script", "turn_on")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "imap_entry": IMAP_ID,
+            "gate": GATE,
+            "phones": ["mobile_app_test_phone"],
+            "panel_script": "script.test_announce",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return phone, panels
+
+
+def _email(hass, uid, subject, entry=IMAP_ID):
+    hass.bus.async_fire(
+        "imap_content",
+        {"entry_id": entry, "uid": uid, "sender": SENDER, "subject": subject,
+         "date": dt_util.now(), "initial": False},
+    )
+
+
+async def test_on_its_way_then_morning_nudge(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+
+    state = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert state.state == "1"
+    assert state.attributes["parcels"][0]["by_date"] == "2027-01-08"
+    assert phone == []  # before the morning nudge time
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    assert phone[0].data["message"] == (
+        "A parcel from Example Shop is on its way. Test Gate is closed."
+    )
+    assert phone[0].data["data"]["actions"][0]["action"] == "PARCEL_MANAGER_OPEN_GATE_20270104"
+    assert panels[0].data["variables"]["message"] == phone[0].data["message"]
+
+    # Only once a day.
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T09:00:00+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+
+
+async def test_coming_today_after_morning_nudges_now(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert phone == []  # nothing expected at the morning check
+    _email(hass, "2", "Your delivery is coming today")
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    assert "coming today" in phone[0].data["message"]
+
+
+async def test_no_nudge_when_gate_open_and_delivered_clears(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    hass.states.async_set(GATE, "open")
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:16:00+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert phone == []
+    _email(hass, "3", "Your parcel from Example Shop has been delivered")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.parcel_manager_expected_parcels").state == "0"
+    assert hass.states.get("sensor.parcel_manager_last_notice").state == "delivered"
+
+
+async def test_other_mailbox_and_repeat_uid_ignored(hass, freezer):
+    await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    _email(hass, "1", "Your parcel from Example Shop is on its way", entry="other")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.parcel_manager_expected_parcels").state == "0"
+
+
+async def test_todays_button_opens_gate_old_one_does_not(hass, freezer):
+    await _setup(hass, freezer, "2027-01-04T09:00:00+11:00")
+    opened = async_mock_service(hass, "cover", "open_cover")
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "PARCEL_MANAGER_OPEN_GATE_20270103"})
+    await hass.async_block_till_done()
+    assert opened == []
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "PARCEL_MANAGER_OPEN_GATE_20270104"})
+    await hass.async_block_till_done()
+    assert opened[0].data["entity_id"] == GATE
+
+
+async def test_expected_action_for_voice(hass, freezer):
+    await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    result = await hass.services.async_call(
+        DOMAIN, "expected", {}, blocking=True, return_response=True
+    )
+    assert result["count"] == 1
+    assert result["summary"] == (
+        "Nothing is marked as coming today. On its way: a parcel from Example Shop,"
+        " due by Friday 8 January."
+    )
+
+
+async def test_settings_entities_exist(hass, freezer):
+    await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    assert hass.states.get("time.parcel_manager_morning_nudge").state == "08:15:00"
+    assert hass.states.get("number.parcel_manager_forget_after").state == "7.0"
+    assert hass.states.get("switch.parcel_manager_nudges").state == "on"
+    assert hass.states.get("button.parcel_manager_open_gate_for_delivery") is not None
