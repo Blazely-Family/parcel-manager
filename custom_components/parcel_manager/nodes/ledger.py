@@ -14,14 +14,18 @@ Rules
 - Label created / on the way / coming today / exception add the parcel or
   move it along. A later "on the way" never undoes "coming today" on the
   same day.
-- Delivered and attempted delivery end it: it leaves the list.
+- Delivered ends it: it leaves the list.
+- Attempted delivery ("we missed you") keeps it as missed: not coming to the
+  door, not ready to pick up yet. A later "ready to collect" or "coming
+  today" (another attempt) moves it on.
 - Awaiting collection keeps it as ready_to_collect (with collect_place and
   collect_by when known) until a "delivered" notice says it was picked up.
   It no longer counts as coming to the door (see expected.py).
 - Returns and unknown notices change nothing.
 - age_out(): "coming today" only lasts for that day, and a parcel nobody has
   heard about for a while is forgotten (see forget_after_days), so a lost
-  "delivered" email can't nudge forever. Ready-to-collect parcels are kept.
+  "delivered" email can't nudge forever. Missed and ready-to-collect parcels
+  are kept.
 """
 
 from __future__ import annotations
@@ -45,20 +49,29 @@ from .notice import (
 STATUS_LABEL_CREATED = "label_created"
 STATUS_ON_THE_WAY = "on_the_way"
 STATUS_COMING_TODAY = "coming_today"
+STATUS_MISSED = "missed"  # delivery attempted, not ready to pick up yet
 STATUS_READY_TO_COLLECT = "ready_to_collect"  # waiting at a pick-up point
 STATUSES = [
     STATUS_LABEL_CREATED,
     STATUS_ON_THE_WAY,
+    STATUS_MISSED,
     STATUS_COMING_TODAY,
     STATUS_READY_TO_COLLECT,
 ]
+# Parcels kept until someone collects them or a "delivered" notice comes:
+# age_out never forgets these.
+HELD = {STATUS_MISSED, STATUS_READY_TO_COLLECT}
 
-_ENDS = {DELIVERED, ATTEMPTED}
+_ENDS = {DELIVERED}
+# A notice only moves a parcel forward, except "missed", which always wins
+# over "coming today". "Missed" ranks below "coming today" so a second
+# delivery attempt ("coming today" again) still moves it on.
 _RANK = {
     STATUS_LABEL_CREATED: 0,
     STATUS_ON_THE_WAY: 1,
-    STATUS_COMING_TODAY: 2,
-    STATUS_READY_TO_COLLECT: 3,
+    STATUS_MISSED: 2,
+    STATUS_COMING_TODAY: 3,
+    STATUS_READY_TO_COLLECT: 4,
 }
 
 Parcels = dict[str, dict[str, Any]]
@@ -143,6 +156,8 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
         status = STATUS_COMING_TODAY
     elif notice.kind == AWAITING_COLLECTION:
         status = STATUS_READY_TO_COLLECT
+    elif notice.kind == ATTEMPTED:
+        status = STATUS_MISSED
     elif notice.kind == EXCEPTION:
         status = None  # still coming; keep whatever status it had
     else:
@@ -164,7 +179,12 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
             "last_notice": today.isoformat(),
         }
     parcel = out[key]
-    if status is not None and _RANK[status] >= _RANK.get(parcel["status"], 0):
+    missed_now = (
+        status == STATUS_MISSED and parcel["status"] != STATUS_READY_TO_COLLECT
+    )  # a missed attempt beats "coming today", never "ready to collect"
+    if status is not None and (
+        missed_now or _RANK[status] >= _RANK.get(parcel["status"], 0)
+    ):
         parcel["status"] = status
     elif status == STATUS_ON_THE_WAY and parcel["status"] == STATUS_COMING_TODAY:
         if parcel.get("coming_today_on") != today.isoformat():
@@ -193,8 +213,8 @@ def age_out(parcels: Parcels, today: date, forget_after_days: int) -> Parcels:
     """Return the list with yesterday's "coming today" undone and stale parcels gone.
 
     forget_after_days counts from the parcel's "expected by" date, else its
-    last notice. 0 means never forget. A parcel waiting to be collected is
-    never forgotten: it keeps its morning reminder until someone says it was
+    last notice. 0 means never forget. A missed or waiting-to-be-collected
+    parcel (HELD) is never forgotten: it keeps its morning reminder until someone says it was
     picked up (collected.mark_collected) or a "delivered" notice comes.
     """
     out: Parcels = {}
@@ -205,7 +225,7 @@ def age_out(parcels: Parcels, today: date, forget_after_days: int) -> Parcels:
             and p.get("coming_today_on") != today.isoformat()
         ):
             p["status"] = STATUS_ON_THE_WAY
-        if forget_after_days > 0 and p["status"] != STATUS_READY_TO_COLLECT:
+        if forget_after_days > 0 and p["status"] not in HELD:
             since = (
                 p.get("by_date")
                 or p.get("last_notice")

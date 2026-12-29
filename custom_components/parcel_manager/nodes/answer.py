@@ -59,11 +59,18 @@ def spoken_answer(
     expected: list[dict[str, Any]],
     today: date,
     waiting: list[dict[str, Any]] | None = None,
+    missed: list[dict[str, Any]] | None = None,
 ) -> str:
     """Say what's coming today, what else is on its way, and what's waiting."""
     pickup = ""
+    if missed:
+        pickup += (
+            " Missed delivery, not ready to pick up yet: "
+            + _join([_parcel(p, today, False) for p in missed])
+            + "."
+        )
     if waiting:
-        pickup = (
+        pickup += (
             " Waiting to be collected: "
             + _join([_waiting(p, today) for p in waiting])
             + "."

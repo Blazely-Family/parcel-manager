@@ -56,6 +56,9 @@ class ExpectedSensor(ParcelEntity, SensorEntity):
                 {k: p.get(k) for k in (*_PARCEL_FIELDS, "collect_place", "collect_by")}
                 for p in self.manager.waiting
             ],
+            "missed": [
+                {k: p.get(k) for k in _PARCEL_FIELDS} for p in self.manager.missed
+            ],
         }
 
 

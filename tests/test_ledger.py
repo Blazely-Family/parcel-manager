@@ -103,3 +103,21 @@ def test_ready_to_collect_stays_until_delivered():
     parcels = apply_notice(parcels, Notice("Australia Post", _W, None, t, None, None), date(2027, 1, 4))
     assert next(iter(parcels.values()))["status"] == STATUS_READY_TO_COLLECT
     assert apply_notice(parcels, Notice("Australia Post", _D, None, t, None, None), date(2027, 1, 5)) == {}
+
+
+def test_missed_then_ready_then_delivered():
+    from nodes.ledger import STATUS_MISSED, STATUS_READY_TO_COLLECT, STATUS_COMING_TODAY, age_out
+    from nodes.expected import expected_parcels
+    from nodes.notice import ATTEMPTED as _M, AWAITING_COLLECTION as _A, COMING_TODAY as _C, DELIVERED as _D
+    t = "33TEST0000004"
+    mk = lambda kind: Notice("Australia Post", kind, "Example Shop", t, None, None)
+    parcels = apply_notice({}, mk(_C), date(2027, 1, 4))
+    parcels = apply_notice(parcels, mk(_M), date(2027, 1, 4))
+    assert next(iter(parcels.values()))["status"] == STATUS_MISSED
+    assert expected_parcels(parcels) == []  # no gate nudges while missed
+    assert age_out(parcels, date(2027, 3, 1), 7) != {}  # never forgotten
+    again = apply_notice(parcels, mk(_C), date(2027, 1, 5))  # second attempt
+    assert next(iter(again.values()))["status"] == STATUS_COMING_TODAY
+    parcels = apply_notice(parcels, mk(_A), date(2027, 1, 4))
+    assert next(iter(parcels.values()))["status"] == STATUS_READY_TO_COLLECT
+    assert apply_notice(parcels, mk(_D), date(2027, 1, 6)) == {}

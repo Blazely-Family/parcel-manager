@@ -10,7 +10,8 @@ Phones: Home Assistant Companion app notify actions (notify.mobile_app_*).
 The button asks for the phone to be unlocked before it runs, so a locked
 phone on a bench can't open the gate. Each nudge replaces the last one
 (same tag), so the lock screen never fills up with them. Collection alerts
-use their own tag (TAG_COLLECT) and no button, so they don't replace a nudge.
+use their own tag (TAG_COLLECT) and no button, so they don't replace a nudge;
+missed and delivered-while-out alerts use TAG_NEWS.
 
 Panels: any script with a `message` field (for example one that speaks on
 wall panels). Panels have no button; the gate is opened from the panel's
@@ -29,6 +30,7 @@ _LOGGER = logging.getLogger(__name__)
 PHONE_PREFIX = "mobile_app_"
 TAG = "parcel-manager"
 TAG_COLLECT = "parcel-manager-collect"
+TAG_NEWS = "parcel-manager-news"  # missed / delivered while out
 
 
 def phone_services(hass: HomeAssistant) -> list[str]:

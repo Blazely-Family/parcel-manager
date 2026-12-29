@@ -15,7 +15,8 @@ In:  shop and/or tracking_end (at least one)
 Out: `result` (collected / which_one / none_waiting) and `reply_with`. Takes
      a parcel waiting to be collected off the list, ending its reminders.
 
-`parcels` and `waiting_to_collect` rows carry `tracking_end` (last 4) and
+`parcels`, `waiting_to_collect` and `missed` (delivery missed, not ready
+to pick up yet) rows carry `tracking_end` (last 4) and
 `tracking_end_spoken` ("0, 9, 0, 8"). Surprises have none.
 
 parcel_manager.mark_surprise
@@ -68,11 +69,13 @@ def async_register(hass: HomeAssistant) -> None:
         manager = entries[0].runtime_data
         expected = manager.shown
         waiting = manager.waiting
+        missed = manager.missed
         return {
-            "summary": spoken_answer(expected, dt_util.now().date(), waiting),
+            "summary": spoken_answer(expected, dt_util.now().date(), waiting, missed),
             "count": len(expected),
             "parcels": [_row(p) for p in expected],
             "waiting_to_collect": [_row(p) for p in waiting],
+            "missed": [_row(p) for p in missed],
         }
 
     hass.services.async_register(
