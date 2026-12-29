@@ -1,25 +1,37 @@
-"""Action: parcel_manager.expected - what's on its way, for scripts and voice.
+"""Actions for scripts and voice: parcel_manager.expected and mark_surprise.
 
 In:  nothing (one Parcel Manager)
 Out: a response with `summary` (a short spoken answer, see
      nodes/answer.py), `count`, and `parcels` (who from, status, due by,
-     tracking)
+     tracking, contents)
 
 Read-only. A script that calls this and returns `summary` lets a voice
 assistant answer "is anything coming today?" or "when's my next parcel?".
+Surprise parcels come back masked: just "a parcel", no shop, contents or
+tracking number.
+
+parcel_manager.mark_surprise
+In:  shop (required), tracking_end (optional: last digits of the number)
+Out: `result` (marked / waiting / which_one / nothing) and `reply_with`
+     (one spoken sentence). There is no un-mark action on purpose: voice
+     can't tell who's asking. Use the Clear surprises button instead.
 """
 
 from __future__ import annotations
 
+import voluptuous as vol
+from homeassistant.helpers import config_validation as cv
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .nodes.answer import spoken_answer
+from .nodes.surprise_reply import surprise_reply
 
 SERVICE_EXPECTED = "expected"
-_FIELDS = ("sender_name", "status", "by_date", "tracking", "carrier")
+SERVICE_MARK_SURPRISE = "mark_surprise"
+_FIELDS = ("sender_name", "status", "by_date", "tracking", "carrier", "contents")
 
 
 def async_register(hass: HomeAssistant) -> None:
@@ -31,7 +43,7 @@ def async_register(hass: HomeAssistant) -> None:
         if not entries:
             raise ServiceValidationError("Parcel Manager isn't set up")
         manager = entries[0].runtime_data
-        expected = manager.expected
+        expected = manager.shown
         return {
             "summary": spoken_answer(expected, dt_util.now().date()),
             "count": len(expected),
@@ -40,4 +52,23 @@ def async_register(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, SERVICE_EXPECTED, _expected, supports_response=SupportsResponse.ONLY
+    )
+
+    async def _mark_surprise(call: ServiceCall) -> ServiceResponse:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError("Parcel Manager isn't set up")
+        shop = str(call.data.get("shop") or "").strip()[:60]
+        end = str(call.data.get("tracking_end") or "").strip()[:40] or None
+        result, fits = entries[0].runtime_data.mark_surprise(shop, end)
+        return {"result": result, "reply_with": surprise_reply(result, shop, fits)}
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_MARK_SURPRISE,
+        _mark_surprise,
+        schema=vol.Schema(
+            {vol.Required("shop"): cv.string, vol.Optional("tracking_end"): cv.string}
+        ),
+        supports_response=SupportsResponse.ONLY,
     )

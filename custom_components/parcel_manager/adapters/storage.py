@@ -4,8 +4,9 @@ In:  the state dict from the pipeline
 Out: the same dict back after a restart (or the defaults on first run)
 
 Saved: the parcel list, the uids of emails already read, the day the
-morning check last ran, the last notice, and the settings changed from the
-device page (morning nudge time, forget after, nudges on).
+morning check last ran, the last notice, when the last gate-close nudge went
+out, and the settings changed from the device page (morning nudge time,
+on-the-way nudges until, forget after, nudges on).
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from ..const import DEFAULT_FORGET_AFTER_DAYS, DEFAULT_NUDGE_TIME, DOMAIN
+from ..const import (
+    DEFAULT_FORGET_AFTER_DAYS,
+    DEFAULT_ON_THE_WAY_WAIT_DAYS,
+    DEFAULT_NUDGE_TIME,
+    DOMAIN,
+)
 
 _VERSION = 1
 _KEEP_UIDS = 200  # enough to never re-read a recent email
@@ -27,9 +33,12 @@ def defaults() -> dict[str, Any]:
         "seen_uids": [],
         "checked_on": None,
         "last_notice": None,
+        "gate_close_nudged_at": None,
+        "surprise_marks": [],
         "settings": {
             "nudge_time": DEFAULT_NUDGE_TIME,
             "forget_after_days": DEFAULT_FORGET_AFTER_DAYS,
+            "on_the_way_wait_days": DEFAULT_ON_THE_WAY_WAIT_DAYS,
             "nudges_on": True,
         },
     }

@@ -39,8 +39,8 @@ def test_before_morning_check_waits():
     assert not nudge_for_notice(True, True, False, n(COMING_TODAY), TODAY)
 
 
-def test_on_the_way_only_when_due_today():
-    assert nudge_for_notice(True, True, True, n(ON_THE_WAY, by=TODAY), TODAY)
+def test_on_the_way_notice_never_nudges_at_once():
+    assert not nudge_for_notice(True, True, True, n(ON_THE_WAY, by=TODAY), TODAY)
     assert not nudge_for_notice(True, True, True, n(ON_THE_WAY, by=date(2027, 1, 8)), TODAY)
 
 
@@ -65,3 +65,27 @@ def test_only_todays_button_opens():
     assert opens_gate(action_id(TODAY), TODAY)
     assert not opens_gate(action_id(date(2027, 1, 3)), TODAY)
     assert not opens_gate("SOMETHING_ELSE", TODAY)
+
+
+from nodes.nudge import gate_close_parcels
+
+TODAY_P = {"status": STATUS_COMING_TODAY, "sender_name": "A"}
+WAY_P = {"status": STATUS_ON_THE_WAY, "sender_name": "B"}
+
+
+def close(old="closing", new="closed", last=None, enabled=True):
+    return gate_close_parcels(enabled, old, new, [TODAY_P, WAY_P], last, 30)
+
+
+def test_gate_close_only_coming_today():
+    assert close() == [TODAY_P]
+
+
+def test_gate_close_ignores_restarts_non_closes_and_cooldown():
+    assert close(old="unavailable") == []
+    assert close(old=None) == []
+    assert close(old="closed") == []
+    assert close(new="open") == []
+    assert close(last=10) == []
+    assert close(last=31) == [TODAY_P]
+    assert close(enabled=False) == []

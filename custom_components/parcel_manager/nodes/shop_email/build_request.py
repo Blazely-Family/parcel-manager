@@ -79,6 +79,7 @@ Fill in the form:
 - status: shipped or dispatched = on_the_way; out for delivery, arriving today = coming_today; parcel going back to a shop = return.
 - tracking_number: the courier tracking number exactly as written in the email, without spaces. Not the order number. Empty if there isn't one.
 - expected_by: the latest expected delivery date as YYYY-MM-DD, only if the email states one. Empty otherwise.
+- contents: the items in the parcel, as named in the email, comma separated, a few words each, at most 5. Empty if the email doesn't list them.
 - same_as: if this email is about one of the parcels already listed below, its id (e.g. P1). Use none if it's a different parcel or you aren't sure.
 
 Parcels already listed:
@@ -113,6 +114,11 @@ From: {email.sender}
         },
         "expected_by": {
             "description": "Latest expected delivery date YYYY-MM-DD, or empty",
+            "required": False,
+            "selector": {"text": {}},
+        },
+        "contents": {
+            "description": "Items in the parcel, comma separated, or empty",
             "required": False,
             "selector": {"text": {}},
         },

@@ -15,9 +15,12 @@ rules live in nodes/.
         Notice -> nudge.nudge_for_notice -> nudge
 
     clock (every 30 s) -> ledger.age_out -> parcels
-    clock -> nudge.morning_check_due -> nudge.nudge_for_morning -> nudge
+    clock -> nudge.morning_check_due -> ready.ready_today -> nudge.nudge_for_morning -> nudge
+    gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
 
-    nudge: expected.expected_parcels -> message.nudge_message -> adapters/notify
+    nudge: expected.expected_parcels -> ready.ready_today -> surprise.mask -> message.nudge_message -> adapters/notify
+    voice "X is a surprise" -> surprise.mark; new parcels -> surprise.apply_marks
+    shown anywhere (sensors, action) -> surprise.mask / surprise.mask_notice
 
     phone tap -> open_action.opens_gate -+
     Open gate button --------------------+-> adapters/gate.open_gate
@@ -32,7 +35,10 @@ from typing import Any, Callable
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 
 from .adapters import ai_task, gate, imap, notify
@@ -44,16 +50,24 @@ from .const import (
     CONF_PHONES,
     CONF_SHOP_READER,
     DOMAIN,
+    GATE_CLOSE_COOLDOWN_MINUTES,
     OPEN_ACTION_TITLE,
     TICK_SECONDS,
 )
 from .nodes.carriers import read_notice
 from .nodes.expected import expected_parcels
-from .nodes.ledger import age_out, apply_notice
+from .nodes.ledger import age_out, apply_notice, find_parcel, same_name
+from .nodes import surprise
 from .nodes.message import nudge_message
-from .nodes.nudge import morning_check_due, nudge_for_morning, nudge_for_notice
+from .nodes.nudge import (
+    gate_close_parcels,
+    morning_check_due,
+    nudge_for_morning,
+    nudge_for_notice,
+)
 from .nodes.notice import Email, Notice
 from .nodes.open_action import action_id, opens_gate
+from .nodes.ready import ready_today
 from .nodes.shop_email.build_request import build_request
 from .nodes.shop_email.looks_like_delivery import looks_like_delivery
 from .nodes.shop_email.to_notice import to_notice
@@ -96,6 +110,23 @@ class ParcelManager:
     def expected(self) -> list[dict[str, Any]]:
         return expected_parcels(self.parcels)
 
+    def ready(self, today: date) -> list[dict[str, Any]]:
+        """Expected parcels worth a nudge today (see nodes/ready.py)."""
+        return ready_today(
+            self.expected, today, int(self.settings["on_the_way_wait_days"])
+        )
+
+    @property
+    def shown(self) -> list[dict[str, Any]]:
+        """Expected parcels as safe to show anywhere: surprises masked."""
+        return [surprise.mask(p) for p in self.expected]
+
+    @property
+    def surprise_count(self) -> int:
+        """Surprise parcels listed + marks still waiting (never their names)."""
+        listed = sum(1 for p in self.parcels.values() if p.get("surprise"))
+        return listed + len(self.state["surprise_marks"])
+
     @property
     def last_notice(self) -> dict[str, Any] | None:
         return self.state["last_notice"]
@@ -119,6 +150,11 @@ class ParcelManager:
         self._unsubs.append(bus.async_listen(imap.EVENT_IMAP_CONTENT, self._on_imap))
         self._unsubs.append(bus.async_listen(EVENT_PHONE_ACTION, self._on_phone_action))
         self._unsubs.append(
+            async_track_state_change_event(
+                self.hass, [self.gate_entity], self._on_gate_change
+            )
+        )
+        self._unsubs.append(
             async_track_time_interval(
                 self.hass, self._on_tick, timedelta(seconds=TICK_SECONDS)
             )
@@ -140,6 +176,33 @@ class ParcelManager:
         self.state["parcels"] = {}
         self._changed()
 
+    def mark_surprise(self, shop: str, tracking_end: str | None) -> tuple[str, int]:
+        """Voice: "the parcel from X is a surprise". Returns (result, how many fit)."""
+        parcels, marks, result, fits = surprise.mark(
+            self.parcels, self.state["surprise_marks"], shop, tracking_end,
+            dt_util.now().date(),
+        )
+        self.state["parcels"], self.state["surprise_marks"] = parcels, marks
+        if result == surprise.MARKED and self.state["last_notice"]:
+            last = self.state["last_notice"]
+            if any(p.get("surprise") and (
+                (last.get("tracking") and p.get("tracking") == last.get("tracking"))
+                or same_name(p.get("sender_name"), last.get("sender_name"))
+            ) for p in parcels.values()):
+                self.state["last_notice"] = surprise.mask_notice(last)
+        self._changed()
+        return result, fits
+
+    def clear_surprises(self) -> None:
+        """Device page only: forget every surprise mark (not offered by voice)."""
+        self.state["surprise_marks"] = []
+        self.state["parcels"] = {
+            k: {**p, "surprise": False} for k, p in self.parcels.items()
+        }
+        if self.state["last_notice"]:
+            self.state["last_notice"].pop("surprise", None)
+        self._changed()
+
     async def open_gate(self) -> None:
         await gate.open_gate(self.hass, self.gate_entity)
 
@@ -153,6 +216,13 @@ class ParcelManager:
     @callback
     def _on_tick(self, now: datetime) -> None:
         self.hass.async_create_task(self._run_clock(now))
+
+    @callback
+    def _on_gate_change(self, event: Event) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        self.hass.async_create_task(
+            self._gate_changed(old.state if old else None, new.state if new else None)
+        )
 
     @callback
     def _on_phone_action(self, event: Event) -> None:
@@ -176,7 +246,18 @@ class ParcelManager:
             return
 
         today = dt_util.now().date()
-        self.state["parcels"] = apply_notice(self.parcels, notice, today)
+        before = find_parcel(self.parcels, notice)
+        was_surprise = before is not None and self.parcels[before].get("surprise")
+        parcels, marks = surprise.apply_marks(
+            apply_notice(self.parcels, notice, today),
+            self.state["surprise_marks"],
+            today,
+        )
+        self.state["parcels"], self.state["surprise_marks"] = parcels, marks
+        after = find_parcel(parcels, notice)
+        is_surprise = was_surprise or (
+            after is not None and parcels[after].get("surprise")
+        )
         self.state["last_notice"] = {
             "carrier": notice.carrier,
             "kind": notice.kind,
@@ -186,6 +267,8 @@ class ParcelManager:
             "subject": email.subject,
             "at": dt_util.now().isoformat(),
         }
+        if is_surprise:
+            self.state["last_notice"] = surprise.mask_notice(self.state["last_notice"])
         self._changed()
 
         if nudge_for_notice(
@@ -213,8 +296,9 @@ class ParcelManager:
         now = dt_util.as_local(now)
         today = now.date()
         aged = age_out(self.parcels, today, int(self.settings["forget_after_days"]))
-        if aged != self.parcels:
-            self.state["parcels"] = aged
+        aged, marks = surprise.apply_marks(aged, self.state["surprise_marks"], today)
+        if aged != self.parcels or marks != self.state["surprise_marks"]:
+            self.state["parcels"], self.state["surprise_marks"] = aged, marks
             self._changed()
 
         checked_today = self.state["checked_on"] == today.isoformat()
@@ -227,18 +311,43 @@ class ParcelManager:
         if nudge_for_morning(
             enabled=bool(self.settings["nudges_on"]),
             gate_closed=gate.is_closed(self.hass, self.gate_entity),
-            expected=self.expected,
+            ready=self.ready(today),
         ):
             await self._nudge(today)
 
+    # ---- the gate ----------------------------------------------------------
+
+    async def _gate_changed(self, old: str | None, new: str | None) -> None:
+        now = dt_util.now()
+        last = self.state.get("gate_close_nudged_at")
+        minutes = (
+            (now - datetime.fromisoformat(last)).total_seconds() / 60 if last else None
+        )
+        parcels = gate_close_parcels(
+            enabled=bool(self.settings["nudges_on"]),
+            old_state=old,
+            new_state=new,
+            expected=self.expected,
+            minutes_since_last=minutes,
+            cooldown_minutes=GATE_CLOSE_COOLDOWN_MINUTES,
+        )
+        if not parcels:
+            return
+        self.state["gate_close_nudged_at"] = now.isoformat()
+        self._changed()
+        await self._nudge(now.date(), parcels)
+
     # ---- outputs ---------------------------------------------------------
 
-    async def _nudge(self, today: date) -> None:
-        expected = self.expected
+    async def _nudge(
+        self, today: date, parcels: list[dict[str, Any]] | None = None
+    ) -> None:
+        expected = parcels if parcels is not None else self.ready(today)
         if not expected:
             return
         title, message = nudge_message(
-            expected, gate.name(self.hass, self.gate_entity)
+            [surprise.mask(p) for p in expected],
+            gate.name(self.hass, self.gate_entity),
         )
         await notify.send_to_phones(
             self.hass,

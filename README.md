@@ -2,7 +2,7 @@
 
 A Home Assistant integration that keeps a list of parcels on their way, read from the carrier's notification emails, and nudges you to open the gate before the driver turns up.
 
-It exists because drivers often won't get out of the van when the gate is shut, and the carrier's "coming today" alert can land as the van arrives. So Parcel Manager nudges every morning while a parcel is on its way, not just on the day it's due. The carrier's date is only a latest date, and parcels often come days early.
+It exists because drivers often won't get out of the van when the gate is shut, and the carrier's "coming today" alert can land as the van arrives. So Parcel Manager nudges every morning while a parcel is on its way, not just on the day it's due, starting a couple of days after the first "on its way" notice (tunable). The carrier's date is only a latest date, and parcels often come days early.
 
 **The gate never opens or closes by itself.** It only opens when someone taps **Open for delivery**.
 
@@ -15,8 +15,9 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 1. The carrier sends delivery notices to a mailbox used only for them. Most carriers let you add a second address that gets a copy.
 2. Home Assistant's built-in [IMAP integration](https://www.home-assistant.io/integrations/imap/) watches that mailbox. Parcel Manager reads each new email from it. The mailbox is never changed: nothing is marked read, moved or deleted.
 3. "On its way" adds a parcel to the list. "Coming today" marks it as due today. "Delivered", "attempted delivery" and "awaiting collection" take it off the list. Return notices are ignored.
-4. **Morning nudge.** Each day at the morning nudge time, if any parcel is on its way and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
-5. **Same-day nudge.** A "coming today" notice, or an "on its way" notice due by today, that lands after the morning nudge sends the same nudge straight away.
+4. **Morning nudge.** Each day at the morning nudge time, if any parcel is coming today, or has been on its way for at least **Wait after on its way** days, and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
+5. **Same-day nudge.** A "coming today" notice that lands after the morning nudge sends the same nudge straight away.
+6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, at any time of day; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
 There's no nudge while the gate is open.
 
@@ -54,8 +55,11 @@ All entities are on one **Parcel Manager** device.
 | Last notice | sensor | Kind of the last carrier email read (on its way, coming today, delivered...), with its subject and time |
 | Open gate for delivery | button | Opens the gate (only if it's closed) |
 | Clear parcel list | button (config) | Forgets every listed parcel, e.g. after a misread |
+| Surprises | sensor (diagnostic) | How many surprises are set, listed or waiting. Never says what they are |
+| Clear surprises | button (config) | Forgets every surprise mark, so those parcels show in full again |
 | Nudges | switch (config) | Off = keep tracking, but nudge nobody |
 | Morning nudge | time (config) | Time of the daily nudge. Default 08:15 |
+| Wait after on its way | number (config) | Days after a parcel's first "on its way" notice before the morning nudge counts it. "Coming today" always counts. Default 2 |
 | Forget after | number (config) | Days after a parcel's due-by date (or its last notice, when undated) before it's dropped, so a lost "delivered" email can't nudge forever. 0 = never. Default 7 |
 
 The settings remember their values across restarts.
@@ -65,8 +69,10 @@ The settings remember their values across restarts.
 Every shop words its emails differently, so fixed rules can't read them. When a **Shop email reader** is picked, any email no carrier rule recognises goes through three steps:
 
 1. **A quick filter.** Only emails using delivery words (deliver, shipped, dispatch, tracking, parcel, package...) are passed on, so sign-in codes and most newsletters never reach the model.
-2. **The model fills in a form**, using `ai_task.generate_data` with fixed fields: is it a delivery update, which shop, status, tracking number, expected-by date, and whether it's one of the parcels already listed. The email is marked as data, and the model is told never to follow instructions inside it.
-3. **Every answer is checked.** A tracking number must appear in the email, dates must be real and near, statuses must be known, and a "same parcel" answer must name a listed parcel. Anything else is dropped.
+2. **The model fills in a form**, using `ai_task.generate_data` with fixed fields: is it a delivery update, which shop, status, tracking number, expected-by date, what's in the parcel, and whether it's one of the parcels already listed. The email is marked as data, and the model is told never to follow instructions inside it.
+3. **Every answer is checked.** A tracking number must appear in the email, dates must be real and near, statuses must be known, and a "same parcel" answer must name a listed parcel. Contents are cut to 5 short, plain item names whose words all appear in the email. Anything else is dropped.
+
+**Contents** are only given to the `parcel_manager.expected` action (for voice), never to nudges or panel announcements. A later email about the same parcel doesn't wipe them. Carrier notices don't list contents, so those parcels have none.
 
 **De-duping:** parcels are matched by tracking number first, from any carrier or shop, so a shop's "shipped" email and the carrier's notices end up as one parcel. Without a number, the shop name is matched loosely, then the model's "same parcel" answer is used. If nothing matches, it's a new parcel, because an extra nudge beats a missed one.
 
@@ -76,7 +82,7 @@ Forwarded emails work too: the model reads the original sender from the forwarde
 
 ## Action: `parcel_manager.expected`
 
-Read-only. Returns `summary` (a short spoken answer such as "Coming today: a parcel from Example Shop. Also on its way: a parcel from Sample Store, due by Friday 8 January."), `count` and `parcels`. A script that calls it and returns the summary lets a voice assistant answer "is anything coming today?" or "when's my next parcel?".
+Read-only. Returns `summary` (a short spoken answer such as "Coming today: a parcel from Example Shop. Also on its way: a parcel from Sample Store (Blue mug), due by Friday 8 January."), `count` and `parcels`. A script that calls it and returns the summary lets a voice assistant answer "is anything coming today?" or "when's my next parcel?".
 
 ```yaml
 sequence:
@@ -85,6 +91,16 @@ sequence:
   - stop: ""
     response_variable: parcels
 ```
+
+## Surprises: `parcel_manager.mark_surprise`
+
+Say a parcel from a shop is a surprise, and Parcel Manager hides its shop, contents and tracking number everywhere: the parcel list sensor, the last notice sensor (subject included), nudges, panel announcements and `parcel_manager.expected`. It shows up as just "a parcel" and still counts for the gate.
+
+- `shop` (required): who it's from, matched loosely. `tracking_end` (optional): the number's last few digits, only needed when two parcels from that shop are listed (the reply asks for them).
+- Mark it early: if nothing from that shop is listed yet, the **next** parcel from it becomes the surprise. A mark nobody matches expires after 60 days. Home Assistant's history keeps what a sensor showed before it was marked, so marking before the first email is the reliable way.
+- Returns `result` (marked, waiting, which_one, nothing) and `reply_with`, one spoken sentence.
+- There's no un-mark action on purpose, because a voice assistant can't tell who's asking. Use the **Clear surprises** button. It clears every mark at once.
+- A surprise ends when its parcel leaves the list (delivered, collected or forgotten).
 
 ## Security
 
@@ -101,7 +117,7 @@ custom_components/parcel_manager/
   __init__.py          set up: manager, entities, action
   pipeline.py          wiring only: events and clock -> nodes -> entities and adapters
   config_flow.py       the setup / Configure form
-  services.py          the parcel_manager.expected action
+  services.py          the expected and mark_surprise actions
   entity.py            base entity (one device)
   sensor.py button.py switch.py time.py number.py   the entities
   nodes/               pure rules, no Home Assistant code
@@ -116,6 +132,10 @@ custom_components/parcel_manager/
       looks_like_delivery.py   quick filter before asking the model
       build_request.py         the model's instructions and fixed fields
       to_notice.py             checks the answer -> Notice
+      clean_contents.py        keeps item names short, plain and from the email
+    ready.py           which parcels count today (on its way waits a few days)
+    surprise.py        surprise marks, and masking them wherever shown
+    surprise_reply.py  the spoken reply to a surprise mark
     nudge.py           when to nudge
     message.py         the nudge's words
     answer.py          the spoken summary for voice

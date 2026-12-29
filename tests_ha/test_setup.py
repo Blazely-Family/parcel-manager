@@ -73,18 +73,25 @@ async def test_on_its_way_then_morning_nudge(hass, freezer):
     assert state.attributes["parcels"][0]["by_date"] == "2027-01-08"
     assert phone == []  # before the morning nudge time
 
-    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:15:10+11:00"))
+    # "On its way" waits 2 days (default) before the morning nudge counts it.
+    for day in ("04", "05"):
+        freezer.move_to(dt_util.parse_datetime(f"2027-01-{day}T08:15:10+11:00"))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert phone == []
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-06T08:15:10+11:00"))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 1
     assert phone[0].data["message"] == (
         "A parcel from Example Shop is on its way. Test Gate is closed."
     )
-    assert phone[0].data["data"]["actions"][0]["action"] == "PARCEL_MANAGER_OPEN_GATE_20270104"
+    assert phone[0].data["data"]["actions"][0]["action"] == "PARCEL_MANAGER_OPEN_GATE_20270106"
     assert panels[0].data["variables"]["message"] == phone[0].data["message"]
 
     # Only once a day.
-    freezer.move_to(dt_util.parse_datetime("2027-01-04T09:00:00+11:00"))
+    freezer.move_to(dt_util.parse_datetime("2027-01-06T09:00:00+11:00"))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 1
@@ -152,6 +159,7 @@ async def test_settings_entities_exist(hass, freezer):
     await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
     assert hass.states.get("time.parcel_manager_morning_nudge").state == "08:15:00"
     assert hass.states.get("number.parcel_manager_forget_after").state == "7.0"
+    assert hass.states.get("number.parcel_manager_wait_after_on_its_way").state == "2.0"
     assert hass.states.get("switch.parcel_manager_nudges").state == "on"
     assert hass.states.get("button.parcel_manager_open_gate_for_delivery") is not None
 
@@ -167,10 +175,10 @@ async def test_shop_email_read_by_ai_task(hass, freezer):
         asked.append(call.data)
         return {"data": {"is_delivery_update": True, "shop": "Example Shop",
                          "status": "coming_today", "tracking_number": "33TEST0000009",
-                         "expected_by": "", "same_as": "none"}}
+                         "expected_by": "", "same_as": "none", "contents": "Blue mug"}}
 
     hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
-    BODIES["9"] = "Your package is out for delivery. Tracking: 33TEST0000009"
+    BODIES["9"] = "Your package (Blue mug) is out for delivery. Tracking: 33TEST0000009"
     hass.config_entries.async_update_entry(entry, options={**entry.data, "shop_reader": "ai_task.test_reader"})
     await hass.async_block_till_done()
 
@@ -182,6 +190,10 @@ async def test_shop_email_read_by_ai_task(hass, freezer):
     assert state.state == "1"
     assert state.attributes["parcels"][0]["tracking"] == "33TEST0000009"
     assert len(phone) == 1  # coming today, after the morning check, gate closed
+    assert "mug" not in phone[0].data["message"]  # contents are for voice only
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["parcels"][0]["contents"] == ["Blue mug"]
+    assert "(Blue mug)" in answer["summary"]
 
     # Sign-in codes never reach the model.
     BODIES["10"] = "Your code is 000000"
@@ -189,3 +201,65 @@ async def test_shop_email_read_by_ai_task(hass, freezer):
                                          "subject": "Sign-in code", "date": dt_util.now()})
     await hass.async_block_till_done()
     assert len(asked) == 1
+
+
+async def test_gate_closing_with_parcel_nudges(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert phone == []  # on its way alone: no gate-close nudge
+
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    _email(hass, "2", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
+    assert phone == []  # gate open
+
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    # Open and close again straight away: cooldown, no second nudge.
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    assert hass.states.get("time.parcel_manager_on_the_way_nudges_until") is None
+
+
+async def test_surprise_marked_early_stays_hidden(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    reply = await hass.services.async_call(
+        DOMAIN, "mark_surprise", {"shop": "Example Shop"}, blocking=True, return_response=True
+    )
+    assert reply["result"] == "waiting"
+    assert hass.states.get("sensor.parcel_manager_surprises").state == "1"
+
+    _email(hass, "1", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
+    listed = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert listed.state == "1"
+    assert listed.attributes["parcels"][0]["sender_name"] is None
+    assert listed.attributes["parcels"][0]["tracking"] is None
+    last = hass.states.get("sensor.parcel_manager_last_notice")
+    assert last.state == "coming_today"
+    assert "Example" not in str(last.attributes)
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["summary"] == "Coming today: a parcel."
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "Example" not in phone[0].data["message"]
+    assert "Example" not in panels[0].data["variables"]["message"]
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.parcel_manager_clear_surprises"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.parcel_manager_surprises").state == "0"
+    listed = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert listed.attributes["parcels"][0]["sender_name"] == "Example Shop"

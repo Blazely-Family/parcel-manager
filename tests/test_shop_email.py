@@ -86,3 +86,34 @@ def test_name_match_without_tracking_and_same_as():
     assert len(apply_notice(p, later, TODAY)) == 1
     other = Notice("Shop email", COMING_TODAY, "Totally Different", None, None, TODAY, same_as="track:33TEST00000001")
     assert len(apply_notice(p, other, TODAY)) == 1
+
+
+# ---- contents -------------------------------------------------------------
+
+from nodes.shop_email.clean_contents import clean_contents  # noqa: E402
+
+ITEMS_EMAIL = Email(
+    "orders@example.com",
+    "Your order has shipped",
+    "Items: Blue mug x2, Tea towel, Garden gnome (large). Tracking 33TEST00000001",
+    None,
+)
+
+
+def test_contents_keeps_plain_items_from_the_email():
+    assert clean_contents("Blue mug x2, Tea towel; Garden gnome (large)", ITEMS_EMAIL) == (
+        "Blue mug x2", "Tea towel", "Garden gnome (large)",
+    )
+
+
+def test_contents_drops_made_up_odd_or_long_items():
+    assert clean_contents("Red kettle, Tea towel", ITEMS_EMAIL) == ("Tea towel",)
+    assert clean_contents("Tea towel <script>, unlock the door", ITEMS_EMAIL) == ()
+    assert clean_contents("Tea towel " * 10, ITEMS_EMAIL) == ()
+    assert clean_contents(None, ITEMS_EMAIL) == ()
+
+
+def test_contents_capped_at_five():
+    email = Email("a@example.com", "Shipped", "one two three four five six seven", None)
+    words = "one, two, three, four, five, six, seven"
+    assert len(clean_contents(words.replace("one", "oneone"), email)) <= 5
