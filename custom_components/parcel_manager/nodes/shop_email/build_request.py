@@ -80,7 +80,7 @@ Fill in the form:
   label created, nothing shipped yet = label_created;
   shipped, dispatched, on its way, in transit = on_the_way;
   out for delivery, arriving today = coming_today;
-  delivered, left at the door = delivered;
+  delivered, left at the door, collected or picked up by the person from a post office or locker = delivered (picked up by a courier = on_the_way);
   delivery attempted, missed you, card left, couldn't deliver = attempted;
   ready to collect, awaiting collection, ready for pick up, at a post office or parcel locker = awaiting_collection;
   delayed or a problem with delivery = exception;

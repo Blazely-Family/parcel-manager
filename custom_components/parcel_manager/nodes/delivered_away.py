@@ -1,7 +1,8 @@
 """Node: a "delivered" notice while nobody is home -> whether to say, and the words.
 
 In:  whether nudges are on, the Notice, today, whether anyone is home
-     (True / False / None when it can't tell); then the parcel as it was
+     (True / False / None when it can't tell), the parcel's status before
+     the notice (or None); then the parcel as it was
      listed before the notice ended it, or None, and whether to hide the
      shop's name (a surprise, or might be one)
 Out: delivered_away_due() -> True / False
@@ -10,7 +11,8 @@ Out: delivered_away_due() -> True / False
       everyone was out.")
 
 Only when it is sure nobody is home: a delivery while someone is home says
-nothing. Old emails read late don't set it off.
+nothing. Old emails read late don't set it off. A parcel that was waiting to
+collect says nothing either: "delivered" then means someone picked it up.
 """
 
 from __future__ import annotations
@@ -18,15 +20,22 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from .ledger import STATUS_READY_TO_COLLECT
 from .notice import DELIVERED, Notice
 
 TITLE = "Parcel delivered"
 
 
 def delivered_away_due(
-    enabled: bool, notice: Notice, today: date, anyone_home: bool | None
+    enabled: bool,
+    notice: Notice,
+    today: date,
+    anyone_home: bool | None,
+    status_before: str | None = None,
 ) -> bool:
     if not enabled or notice.kind != DELIVERED or anyone_home is not False:
+        return False
+    if status_before == STATUS_READY_TO_COLLECT:
         return False
     return notice.received is None or notice.received == today
 

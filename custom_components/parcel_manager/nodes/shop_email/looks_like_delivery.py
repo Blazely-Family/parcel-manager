@@ -28,6 +28,8 @@ _WORDS = (
     "ready to collect",
     "ready for collection",
     "ready for pick",
+    "collected",
+    "picked up",
 )
 
 

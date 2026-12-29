@@ -432,3 +432,17 @@ async def test_reused_uid_with_a_new_date_is_read(hass, freezer):
     _email(hass, "1", "Your parcel from Example Shop is ready to collect")  # same uid, new email
     await hass.async_block_till_done()
     assert len(phone) == 1 and "ready to collect" in phone[0].data["message"]
+
+
+async def test_collected_while_out_clears_without_delivered_alert(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    hass.states.async_set("zone.home", "0")
+    BODIES["c1"] = "Tracking number: 33TEST0000777\nCollect from: Sampletown Post Office"
+    _email(hass, "c1", "Your parcel from Example Shop is ready to collect")
+    await hass.async_block_till_done()
+    sent = len(phone)  # the ready to collect alert
+    BODIES["c2"] = "Tracking number: 33TEST0000777"
+    _email(hass, "c2", "Your parcel from Example Shop has been collected")
+    await hass.async_block_till_done()
+    assert len(phone) == sent  # picking it up isn't "delivered while everyone was out"
+    assert hass.states.get("sensor.parcel_manager_expected_parcels").state == "0"
