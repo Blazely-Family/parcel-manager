@@ -79,7 +79,8 @@ from .nodes.delivery_hours import in_delivery_hours
 from .nodes.delivered_away import delivered_away_due, delivered_message
 from .nodes.missed_alert import missed_alert_due, missed_message
 from .nodes.expected import expected_parcels
-from .nodes.ledger import age_out, apply_notice, find_parcel, same_name
+from .nodes.ledger import age_out, apply_notice
+from .nodes.match import find_parcel, same_name
 from .nodes import surprise
 from .nodes.message import nudge_message
 from .nodes.nudge import (
@@ -213,11 +214,13 @@ class ParcelManager:
         self.state["parcels"] = {}
         self._changed()
 
-    def mark_surprise(self, shop: str, tracking_end: str | None) -> tuple[str, int]:
-        """Voice: "the parcel from X is a surprise". Returns (result, how many fit)."""
+    def mark_surprise(
+        self, shop: str, tracking_end: str | None, item: str | None = None
+    ) -> tuple[str, int]:
+        """Voice: "the parcel from X (with Y in it) is a surprise". Returns (result, how many fit)."""
         parcels, marks, result, fits = surprise.mark(
             self.parcels, self.state["surprise_marks"], shop, tracking_end,
-            dt_util.now().date(),
+            dt_util.now().date(), item,
         )
         self.state["parcels"], self.state["surprise_marks"] = parcels, marks
         if result == surprise.MARKED and self.state["last_notice"]:
@@ -370,7 +373,7 @@ class ParcelManager:
         today = dt_util.now().date()
         request = build_request(email, self.parcels, today)
         answer = await ai_task.generate(self.hass, reader, request)
-        notice = to_notice(answer, email, request.refs, today)
+        notice = to_notice(answer, email, request.refs, today, self.parcels)
         if notice is None:
             return None, ev.shop_reason(answer)
         return notice, ev.SHOP_NOTICE

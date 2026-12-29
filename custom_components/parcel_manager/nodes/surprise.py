@@ -41,14 +41,19 @@ def _end(text: str | None) -> str:
     return tracking_tail(text)
 
 
-def _fits(parcel: dict[str, Any], shop: str, tracking_end: str) -> bool:
-    return bool(shop) and fits(parcel, shop, tracking_end)
+def _fits(parcel: dict[str, Any], shop: str, tracking_end: str, item: str | None = None) -> bool:
+    return bool(shop) and fits(parcel, shop, tracking_end, item)
 
 
 def mark(
-    parcels: Parcels, marks: Marks, shop: str, tracking_end: str | None, today: date
+    parcels: Parcels,
+    marks: Marks,
+    shop: str,
+    tracking_end: str | None,
+    today: date,
+    item: str | None = None,
 ) -> tuple[Parcels, Marks, str, int]:
-    """Mark the parcel(s) from this shop as a surprise.
+    """Mark the parcel(s) from this shop (and with this item, when given) as a surprise.
 
     Returns (parcels, marks, result, how_many_fit).
     """
@@ -56,7 +61,8 @@ def mark(
     end = _end(tracking_end)
     if not re.sub(r"[^a-z0-9]", "", shop.lower()):
         return parcels, marks, NOTHING, 0
-    fits = [k for k, p in parcels.items() if _fits(p, shop, end)]
+    item = (item or "").strip() or None
+    fits = [k for k, p in parcels.items() if _fits(p, shop, end, item)]
     if len(fits) > 1 and not end:
         return parcels, marks, WHICH_ONE, len(fits)
     if fits:
@@ -64,7 +70,7 @@ def mark(
         for k in fits:
             out[k]["surprise"] = True
         return out, list(marks), MARKED, len(fits)
-    pending = [*marks, {"shop": shop, "tracking_end": end, "made_on": today.isoformat()}]
+    pending = [*marks, {"shop": shop, "tracking_end": end, "item": item, "made_on": today.isoformat()}]
     return parcels, pending, WAITING, 0
 
 
@@ -76,7 +82,7 @@ def apply_marks(parcels: Parcels, marks: Marks, today: date) -> tuple[Parcels, M
         if date.fromisoformat(m["made_on"]) + timedelta(days=MARK_DAYS) < today:
             continue
         hit = next(
-            (k for k, p in out.items() if not p.get("surprise") and _fits(p, m["shop"], m.get("tracking_end") or "")),
+            (k for k, p in out.items() if not p.get("surprise") and _fits(p, m["shop"], m.get("tracking_end") or "", m.get("item"))),
             None,
         )
         if hit is None:

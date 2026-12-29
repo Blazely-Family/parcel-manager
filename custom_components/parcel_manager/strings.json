@@ -141,6 +141,10 @@
         "tracking_end": {
           "name": "Tracking number end",
           "description": "Last few digits, only needed when two parcels from that shop are listed."
+        },
+        "item": {
+          "name": "Item",
+          "description": "What's in it, as the shop's email names it. Picks one of several parcels from the same shop."
         }
       }
     }

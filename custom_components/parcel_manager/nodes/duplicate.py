@@ -33,7 +33,17 @@ Seen = list[list[str]]  # [[key, "2027-01-04"], ...]
 
 
 def _who(notice: Notice) -> str:
-    return notice.tracking or f"from:{(notice.sender_name or '?').lower()}"
+    """Which parcel: tracking number, else order number, else shop + first item.
+
+    So two parcels from one shop on the same day (no tracking numbers) are
+    not mistaken for copies of one notice.
+    """
+    if notice.tracking:
+        return notice.tracking
+    item = (notice.contents or ("",))[0].lower()[:40]
+    if notice.order:
+        return f"order:{notice.order}|{item}"
+    return f"from:{(notice.sender_name or '?').lower()}|{item}"
 
 
 def notice_key(notice: Notice, today: date) -> str:

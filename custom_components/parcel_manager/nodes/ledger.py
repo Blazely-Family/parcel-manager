@@ -6,11 +6,12 @@ Out: a new parcel list (the input is never changed)
 A parcel is a plain dict so it can be saved as-is:
     key, carrier, sender_name, tracking, status, by_date, coming_today_on,
     on_the_way_since, contents, collect_place, collect_by, first_seen,
-    last_notice
+    last_notice, orders (shop order numbers), other_tracking (more numbers
+    for the same parcel, e.g. a shop's and the carrier's)
 Dates are ISO strings ("2027-01-04") so the list survives a restart.
 
 Rules
-- Matching a notice to a listed parcel: see find_parcel().
+- Matching a notice to a listed parcel: see match.find_parcel().
 - Label created / on the way / coming today / exception add the parcel or
   move it along. A later "on the way" never undoes "coming today" on the
   same day.
@@ -44,6 +45,7 @@ from .notice import (
     ON_THE_WAY,
     Notice,
 )
+from .match import find_parcel, item_fits, same_name
 
 # Parcel statuses kept in the list.
 STATUS_LABEL_CREATED = "label_created"
@@ -77,6 +79,7 @@ _RANK = {
 Parcels = dict[str, dict[str, Any]]
 
 
+
 def parcel_key(notice: Notice) -> str:
     """One key per parcel: the tracking number, else carrier + sender.
 
@@ -85,13 +88,11 @@ def parcel_key(notice: Notice) -> str:
     """
     if notice.tracking:
         return f"track:{notice.tracking}"
-    return f"from:{notice.carrier}|{(notice.sender_name or '?').lower()}"
-
-
-def same_name(a: str | None, b: str | None) -> bool:
-    """Loose name match: "Example Shop" == "exampleshop" == "Example-Shop"."""
-    norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
-    return bool(norm(a)) and norm(a) == norm(b)
+    if notice.order:
+        item = (notice.contents or ("",))[0].lower()[:40]
+        return f"order:{notice.order}|{item}"
+    item = (notice.contents or ("",))[0].lower()[:40]
+    return f"from:{notice.carrier}|{(notice.sender_name or '?').lower()}|{item}"
 
 
 def tracking_tail(text: str | None) -> str:
@@ -99,43 +100,27 @@ def tracking_tail(text: str | None) -> str:
     return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
 
 
-def fits(parcel: dict[str, Any], shop: str | None, tracking_end: str | None) -> bool:
-    """Does what someone said ("from X", "ending in 1234") fit this parcel?
+def fits(
+    parcel: dict[str, Any],
+    shop: str | None,
+    tracking_end: str | None,
+    item: str | None = None,
+) -> bool:
+    """Does what someone said ("from X", "ending in 1234", "the Bunny vs
+    Monkey one") fit this parcel?
 
-    Either part may be missing, not both. The shop matches loosely
-    (same_name); tracking_end must be the end of the tracking number.
+    Any part may be missing, not all. The shop matches loosely (same_name);
+    tracking_end must be the end of the tracking number; the item must fit
+    one of the parcel's items (match.item_fits: either may be cut short).
     """
     end = tracking_tail(tracking_end)
-    if not shop and not end:
+    if not shop and not end and not item:
         return False
     if shop and not same_name(parcel.get("sender_name"), shop):
         return False
+    if item and not item_fits(item, parcel.get("contents") or []):
+        return False
     return not end or tracking_tail(parcel.get("tracking")).endswith(end)
-
-
-def find_parcel(parcels: Parcels, notice: Notice) -> str | None:
-    """The key of the listed parcel this notice is about, or None for a new one.
-
-    In order:
-    1. same_as: the shop email reader already matched it to a listed parcel.
-    2. The same tracking number, from any carrier or shop.
-    3. The same sender name, when one side has no tracking number, so a
-       "delivered" email that leaves the number out still ends the right
-       parcel, and a shop email without a number doesn't add a second one.
-    """
-    if notice.same_as and notice.same_as in parcels:
-        return notice.same_as
-    if notice.tracking:
-        for k, p in parcels.items():
-            if p.get("tracking") == notice.tracking:
-                return k
-    if notice.sender_name:
-        for k, p in parcels.items():
-            if (notice.tracking is None or p.get("tracking") is None) and same_name(
-                p.get("sender_name"), notice.sender_name
-            ):
-                return k
-    return None
 
 
 def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
@@ -165,6 +150,10 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
 
     if key is None:
         key = parcel_key(notice)
+        n = 2
+        while key in out:  # two parcels can't share a key
+            key = f"{parcel_key(notice)}#{n}"
+            n += 1
         out[key] = {
             "key": key,
             "carrier": notice.carrier,
@@ -205,6 +194,15 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
         parcel["contents"] = list(notice.contents)  # a later email never wipes them
     if notice.tracking and not parcel.get("tracking"):
         parcel["tracking"] = notice.tracking
+    elif notice.tracking and notice.tracking != parcel.get("tracking"):
+        others = parcel.setdefault("other_tracking", [])
+        if notice.tracking not in others:
+            others.append(notice.tracking)
+    if notice.order and notice.order not in (parcel.get("orders") or []):
+        parcel["orders"] = [*(parcel.get("orders") or []), notice.order]
+    if notice.contents and parcel.get("contents"):
+        extra = [i for i in notice.contents if not item_fits(i, parcel["contents"])]
+        parcel["contents"] = [*parcel["contents"], *extra][:5]
     parcel["last_notice"] = today.isoformat()
     return out
 

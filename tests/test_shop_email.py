@@ -155,3 +155,32 @@ def test_made_up_place_and_date_dropped():
     assert n.collect_place is None and n.collect_by is None
     n = to_notice(answer(status="coming_today", collect_from="Sampletown Post Office"), READY, {}, TODAY)
     assert n.collect_place is None  # only for ready to collect
+
+
+def test_listed_tracking_in_the_email_is_used_when_the_reader_gives_none():
+    collected = Email("Someone <someone@example.com>", "Fwd: Your parcel from Online Seller has been collected",
+                      "Tracking number: 33TEST0000000001", TODAY)
+    listed = {"track:33TEST0000000001": {"tracking": "33TEST0000000001"}}
+    n = to_notice(answer(status="delivered", shop="Online Seller", tracking_number=""), collected, {}, TODAY, listed)
+    assert n.tracking == "33TEST0000000001"
+
+
+def test_order_number_must_be_in_the_email():
+    mail = Email("shop@example.com", "Delivered: order # 123-0000000-0000001", "Your order was delivered.", TODAY)
+    assert to_notice(answer(status="delivered", order_number="123-0000000-0000001"), mail, {}, TODAY).order == "123-0000000-0000001"
+    # A made-up number is dropped; the real one is then read from the email.
+    assert to_notice(answer(status="delivered", order_number="999-0000000-0000009"), mail, {}, TODAY).order == "123-0000000-0000001"
+
+
+def test_order_and_subject_item_read_when_the_reader_leaves_them_out():
+    from nodes.shop_email.order_details import item_in_subject, order_in_email
+    mail = Email("shop@example.com", "Delivered: 'Rocket Socks Large Striped...' and 1 more item",
+                 "Order # 111-0000001-0000001\nYour package was delivered.", TODAY)
+    assert order_in_email(mail) == "111-0000001-0000001"
+    assert item_in_subject(mail) == "Rocket Socks Large Striped"
+    n = to_notice(answer(status="delivered", tracking_number="", order_number=""), mail, {}, TODAY)
+    assert n.order == "111-0000001-0000001"
+    assert n.contents == ("Rocket Socks Large Striped",)
+    plain = Email("shop@example.com", "delivered: order # 222-0000002-0000002", "", TODAY)
+    assert order_in_email(plain) == "222-0000002-0000002"
+    assert order_in_email(Email("x@example.com", "Your order is on its way", "Track it here", TODAY)) is None

@@ -507,3 +507,40 @@ async def test_reminder_skips_alert_day_and_uses_checked_fresh_words(hass, freez
     assert phone[2].data["message"] == (
         "There's still a parcel from Example Shop waiting to be picked up from Example Post Shop."
     )
+
+
+async def test_two_parcels_from_one_shop_stay_apart_and_one_is_a_surprise(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    status = {"s": "on_the_way"}
+
+    async def generate(call: ServiceCall):  # a reader that leaves out order and items
+        return {"data": {"is_delivery_update": True, "shop": "Example Shop", "status": status["s"],
+                         "tracking_number": "", "order_number": "", "contents": "", "same_as": "none"}}
+
+    hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "shop_reader": "ai_task.test_reader"})
+    await hass.async_block_till_done()
+
+    def shop_email(uid, subject, body):
+        BODIES[uid] = body
+        hass.bus.async_fire("imap_content", {"entry_id": IMAP_ID, "uid": uid, "sender": "shop@example.com",
+                                             "subject": subject, "date": dt_util.now()})
+
+    shop_email("o1", "Shipped: 'Rocket Socks Large...'", "Order # 111-0000001-0000001 has shipped.")
+    shop_email("o2", "Shipped: 'Teapot Blue Ceramic'", "Order # 222-0000002-0000002 has shipped.")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.parcel_manager_expected_parcels").state == "2"
+
+    reply = await hass.services.async_call(
+        DOMAIN, "mark_surprise", {"shop": "Example Shop", "item": "teapot blue"}, blocking=True, return_response=True
+    )
+    assert reply["result"] == "marked"
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert sorted(str(p["contents"]) for p in answer["parcels"]) == ["['Rocket Socks Large']", "[]"]
+
+    status["s"] = "delivered"
+    shop_email("o3", "Delivered: order # 111-0000001-0000001", "Your package was delivered.")
+    await hass.async_block_till_done()
+    left = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert left.state == "1" and left.attributes["parcels"][0]["sender_name"] is None  # the surprise is left
