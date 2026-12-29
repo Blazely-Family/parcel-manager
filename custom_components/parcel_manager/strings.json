@@ -1,0 +1,94 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Parcel Manager",
+        "description": "Set up the IMAP integration for the parcel mailbox first.",
+        "data": {
+          "imap_entry": "Mailbox (IMAP entry)",
+          "gate": "Gate",
+          "phones": "Phones",
+          "panel_script": "Panel announcement script"
+        },
+        "data_description": {
+          "imap_entry": "The IMAP entry that reads the mailbox carrier notices are sent to. Use a mailbox that gets nothing else.",
+          "gate": "The gate to check and open. Pick the cover that reads the gate's position sensor.",
+          "phones": "Companion app phones that get the nudge, with an Open for delivery button.",
+          "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Parcel Manager is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Parcel Manager",
+        "data": {
+          "imap_entry": "Mailbox (IMAP entry)",
+          "gate": "Gate",
+          "phones": "Phones",
+          "panel_script": "Panel announcement script"
+        },
+        "data_description": {
+          "imap_entry": "The IMAP entry that reads the mailbox carrier notices are sent to. Use a mailbox that gets nothing else.",
+          "gate": "The gate to check and open. Pick the cover that reads the gate's position sensor.",
+          "phones": "Companion app phones that get the nudge, with an Open for delivery button.",
+          "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "expected": {
+        "name": "Expected parcels"
+      },
+      "last_notice": {
+        "name": "Last notice",
+        "state": {
+          "label_created": "Label created",
+          "on_the_way": "On its way",
+          "coming_today": "Coming today",
+          "delivered": "Delivered",
+          "attempted": "Delivery attempted",
+          "awaiting_collection": "Awaiting collection",
+          "exception": "Delayed",
+          "return": "Return",
+          "unknown": "Unknown"
+        }
+      }
+    },
+    "button": {
+      "open_gate": {
+        "name": "Open gate for delivery"
+      },
+      "clear_parcels": {
+        "name": "Clear parcel list"
+      }
+    },
+    "switch": {
+      "nudges_on": {
+        "name": "Nudges"
+      }
+    },
+    "time": {
+      "nudge_time": {
+        "name": "Morning nudge"
+      }
+    },
+    "number": {
+      "forget_after_days": {
+        "name": "Forget after"
+      }
+    }
+  },
+  "services": {
+    "expected": {
+      "name": "Expected parcels",
+      "description": "Lists the parcels on their way, with a short spoken summary. Read-only."
+    }
+  }
+}

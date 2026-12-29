@@ -1,0 +1,20 @@
+"""Constants: the integration's names, Configure keys and defaults."""
+
+from __future__ import annotations
+
+DOMAIN = "parcel_manager"
+NAME = "Parcel Manager"
+
+# Configure (config entry data / options)
+CONF_IMAP_ENTRY = "imap_entry"  # the IMAP config entry that reads the mailbox
+CONF_GATE = "gate"  # cover to check and open
+CONF_PHONES = "phones"  # notify.mobile_app_* action names
+CONF_PANEL_SCRIPT = "panel_script"  # script with a `message` field
+
+# Settings on the device page (saved by adapters/storage.py)
+DEFAULT_NUDGE_TIME = "08:15:00"
+DEFAULT_FORGET_AFTER_DAYS = 7
+
+OPEN_ACTION_TITLE = "Open for delivery"
+
+TICK_SECONDS = 30

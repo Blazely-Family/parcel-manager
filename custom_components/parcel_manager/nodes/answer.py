@@ -1,0 +1,60 @@
+"""Node: expected parcels -> a short spoken answer, e.g. for a voice assistant.
+
+In:  the expected parcels (most pressing first) and today
+Out: one or two plain sentences, e.g.
+     "Coming today: a parcel from Example Shop. Also on its way: a parcel
+      from Sample Store, due by Friday 8 January."
+
+Answers both "anything coming today?" and "when's my next parcel?". The
+carrier's date is a latest date ("by"), so it is always said as "due by",
+never as the day it will come.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from .ledger import STATUS_COMING_TODAY
+
+
+def _when(by: str | None, today: date) -> str:
+    if not by:
+        return ""
+    day = date.fromisoformat(by)
+    if day < today:
+        return ", overdue"
+    if day == today:
+        return ", due by today"
+    if day == today + timedelta(days=1):
+        return ", due by tomorrow"
+    return f", due by {day.strftime('%A')} {day.day} {day.strftime('%B')}"
+
+
+def _parcel(p: dict[str, Any], today: date, with_date: bool) -> str:
+    who = p.get("sender_name")
+    text = f"a parcel from {who}" if who else "a parcel"
+    return text + (_when(p.get("by_date"), today) if with_date else "")
+
+
+def _join(items: list[str]) -> str:
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def spoken_answer(expected: list[dict[str, Any]], today: date) -> str:
+    """Say what's coming today and what else is on its way."""
+    if not expected:
+        return "No parcels are on their way."
+    coming = [p for p in expected if p["status"] == STATUS_COMING_TODAY]
+    later = [p for p in expected if p["status"] != STATUS_COMING_TODAY]
+    parts = []
+    if coming:
+        parts.append("Coming today: " + _join([_parcel(p, today, False) for p in coming]) + ".")
+    else:
+        parts.append("Nothing is marked as coming today.")
+    if later:
+        lead = "Also on its way: " if coming else "On its way: "
+        parts.append(lead + _join([_parcel(p, today, True) for p in later]) + ".")
+    return " ".join(parts)
