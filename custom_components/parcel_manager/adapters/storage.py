@@ -35,6 +35,8 @@ def defaults() -> dict[str, Any]:
         "seen_uids": [],
         "checked_on": None,
         "last_notice": None,
+        "recent_notices": [],  # duplicate.remember: repeats to skip
+        "delivered_tracking": [],  # duplicate.remember: recently delivered
         "last_email": None,  # what was decided about the last email (email_verdict)
         "gate_close_nudged_at": None,
         "surprise_marks": [],

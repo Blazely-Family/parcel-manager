@@ -10,6 +10,7 @@ rules live in nodes/.
 
     imap_content -> adapters/imap -> Email
         every email -> email_verdict -> Last email sensor + one log line
+        Notice -> duplicate.check (second copies, late notices) -> stop
         Email -> carriers.read_notice ----------------------------> Notice
         Email -> (no carrier) shop_email nodes + adapters/ai_task -> Notice
         Notice -> ledger.apply_notice -> parcels
@@ -70,6 +71,7 @@ from .nodes.collection import (
     waiting_parcels,
 )
 from .nodes.collected import mark_collected
+from .nodes import duplicate
 from .nodes import email_verdict as ev
 from .nodes.delivery_hours import in_delivery_hours
 from .nodes.delivered_away import delivered_away_due, delivered_message
@@ -289,6 +291,15 @@ class ParcelManager:
             return
 
         today = dt_util.now().date()
+        repeat = duplicate.check(
+            notice, today, self.state["recent_notices"], self.state["delivered_tracking"]
+        )
+        if repeat is not None:
+            self._record_verdict(ev.verdict(repeat, email))
+            return
+        self.state["recent_notices"], self.state["delivered_tracking"] = duplicate.remember(
+            notice, today, self.state["recent_notices"], self.state["delivered_tracking"]
+        )
         before = find_parcel(self.parcels, notice)
         was_surprise = before is not None and self.parcels[before].get("surprise")
         listed_before = surprise.mask(self.parcels[before]) if before is not None else None

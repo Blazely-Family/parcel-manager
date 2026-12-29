@@ -29,6 +29,8 @@ READER_FAILED = "reader_failed"
 READER_SAID_NO = "reader_said_not_a_delivery"
 READER_BAD_STATUS = "reader_gave_unknown_status"
 CARRIER_NOT_USED = "carrier_kind_not_used"
+REPEAT = "repeat"
+ALREADY_DELIVERED = "already_delivered"
 
 DETAILS = {
     CARRIER_NOTICE: "Read by a carrier rule",
@@ -38,6 +40,8 @@ DETAILS = {
     READER_FAILED: "The shop email reader didn't answer",
     READER_SAID_NO: "The shop email reader said it isn't a delivery update",
     READER_BAD_STATUS: "The shop email reader gave a status it doesn't know",
+    REPEAT: "Same notice already read (e.g. a second copy)",
+    ALREADY_DELIVERED: "About a parcel already delivered",
 }
 
 

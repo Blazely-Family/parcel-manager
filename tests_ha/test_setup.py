@@ -407,3 +407,17 @@ async def test_gate_close_after_hours_says_nothing(hass, freezer):
     hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
     await hass.async_block_till_done()
     assert len(phone) == 1  # the setting moved the end of delivery hours
+
+
+async def test_second_copy_of_a_notice_does_nothing(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    for uid in ("r1", "r2"):  # AusPost's copy, then a forwarded copy
+        BODIES[uid] = "Tracking number: 33TEST0000999\nCollect from: Example Post Shop"
+        _email(hass, uid, "Your parcel from Example Shop is ready to collect")
+        await hass.async_block_till_done()
+    assert len(phone) == 1
+    assert hass.states.get("sensor.parcel_manager_last_email").attributes["reason"] == "repeat"
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert len(answer["waiting_to_collect"]) == 1

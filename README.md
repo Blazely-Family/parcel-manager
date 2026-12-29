@@ -24,6 +24,8 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 
 There's no gate nudge while the gate is open.
 
+**Second copies.** The same notice can arrive twice (the carrier's own copy and a forwarded one). The second copy, the same kind of notice for the same parcel sent the same day, changes nothing and alerts nobody. A late notice for a tracking number that was delivered in the last 14 days is ignored too, so a delivered parcel can't come back on the list.
+
 **Delivery hours.** Gate-close and same-day nudges only go out between **Deliveries from** and **Deliveries until** (default 7:00 to 18:00), so closing the gate at night says nothing. The morning nudge, and the missed, delivered-while-out and ready-to-collect alerts, aren't affected.
 
 **Why was an email ignored?** The **Last email** sensor (diagnostic) says `read` or `ignored` for the last email of any kind, with a reason (for example "The shop email reader said it isn't a delivery update") and the sender's domain. Each email also gets one log line at info level. Neither ever shows the subject or body, since the mailbox may get sign-in codes, and a surprise parcel's sender is left out.
@@ -150,6 +152,7 @@ custom_components/parcel_manager/
       build_request.py         the model's instructions and fixed fields
       to_notice.py             checks the answer -> Notice
       clean_contents.py        keeps item names short, plain and from the email
+    duplicate.py       second copies and late notices
     delivery_hours.py  is it delivery hours? (straight-away nudges)
     ready.py           which parcels count today (on its way waits a few days)
     surprise.py        surprise marks, and masking them wherever shown
