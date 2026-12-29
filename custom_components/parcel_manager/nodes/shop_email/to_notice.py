@@ -13,6 +13,7 @@ Checks
 - shop is trimmed to 60 characters.
 - same_as must be one of the ids the model was given.
 - contents goes through clean_contents (short, plain, and in the email).
+- collect_from / collect_by go through collect_details, ready to collect only.
 """
 
 from __future__ import annotations
@@ -21,9 +22,10 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from ..notice import Email, Notice
+from ..notice import AWAITING_COLLECTION, Email, Notice
 from .build_request import NONE, STATUSES
 from .clean_contents import clean_contents
+from .collect_details import collect_by, collect_place
 
 CARRIER = "Shop email"
 _TRACKING = re.compile(r"^[A-Z0-9]{8,40}$")
@@ -61,6 +63,7 @@ def to_notice(
         return None
     shop = _text(answer.get("shop"))[:60] or None
     same_as = _text(answer.get("same_as"))
+    collecting = status == AWAITING_COLLECTION
     return Notice(
         carrier=CARRIER,
         kind=status,
@@ -70,4 +73,6 @@ def to_notice(
         received=email.received,
         same_as=refs.get(same_as) if same_as != NONE else None,
         contents=clean_contents(answer.get("contents"), email),
+        collect_place=collect_place(answer.get("collect_from"), email) if collecting else None,
+        collect_by=collect_by(answer.get("collect_by"), today) if collecting else None,
     )

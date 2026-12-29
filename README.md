@@ -151,6 +151,7 @@ custom_components/parcel_manager/
       looks_like_delivery.py   quick filter before asking the model
       build_request.py         the model's instructions and fixed fields
       to_notice.py             checks the answer -> Notice
+      collect_details.py       checks the pick-up place and collect-by date
       clean_contents.py        keeps item names short, plain and from the email
     duplicate.py       second copies and late notices
     delivery_hours.py  is it delivery hours? (straight-away nudges)
