@@ -159,6 +159,7 @@ async def test_settings_entities_exist(hass, freezer):
     await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
     assert hass.states.get("time.parcel_manager_morning_nudge").state == "08:15:00"
     assert hass.states.get("number.parcel_manager_forget_after").state == "7.0"
+    assert hass.states.get("number.parcel_manager_wait_after_on_its_way").state == "2.0"
     assert hass.states.get("switch.parcel_manager_nudges").state == "on"
     assert hass.states.get("button.parcel_manager_open_gate_for_delivery") is not None
 
@@ -174,10 +175,10 @@ async def test_shop_email_read_by_ai_task(hass, freezer):
         asked.append(call.data)
         return {"data": {"is_delivery_update": True, "shop": "Example Shop",
                          "status": "coming_today", "tracking_number": "33TEST0000009",
-                         "expected_by": "", "same_as": "none"}}
+                         "expected_by": "", "same_as": "none", "contents": "Blue mug"}}
 
     hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
-    BODIES["9"] = "Your package is out for delivery. Tracking: 33TEST0000009"
+    BODIES["9"] = "Your package (Blue mug) is out for delivery. Tracking: 33TEST0000009"
     hass.config_entries.async_update_entry(entry, options={**entry.data, "shop_reader": "ai_task.test_reader"})
     await hass.async_block_till_done()
 
@@ -189,6 +190,10 @@ async def test_shop_email_read_by_ai_task(hass, freezer):
     assert state.state == "1"
     assert state.attributes["parcels"][0]["tracking"] == "33TEST0000009"
     assert len(phone) == 1  # coming today, after the morning check, gate closed
+    assert "mug" not in phone[0].data["message"]  # contents are for voice only
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["parcels"][0]["contents"] == ["Blue mug"]
+    assert "(Blue mug)" in answer["summary"]
 
     # Sign-in codes never reach the model.
     BODIES["10"] = "Your code is 000000"

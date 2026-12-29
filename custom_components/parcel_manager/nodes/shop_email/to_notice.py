@@ -12,6 +12,7 @@ Checks
 - expected_by must be a real date from a week ago to 90 days ahead.
 - shop is trimmed to 60 characters.
 - same_as must be one of the ids the model was given.
+- contents goes through clean_contents (short, plain, and in the email).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import Any
 
 from ..notice import Email, Notice
 from .build_request import NONE, STATUSES
+from .clean_contents import clean_contents
 
 CARRIER = "Shop email"
 _TRACKING = re.compile(r"^[A-Z0-9]{8,40}$")
@@ -67,4 +69,5 @@ def to_notice(
         by_date=_by_date(answer.get("expected_by"), today),
         received=email.received,
         same_as=refs.get(same_as) if same_as != NONE else None,
+        contents=clean_contents(answer.get("contents"), email),
     )

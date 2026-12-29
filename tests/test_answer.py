@@ -26,3 +26,11 @@ def test_today_and_later():
 def test_overdue():
     parcels = [{"status": "on_the_way", "sender_name": "X", "by_date": "2027-01-01"}]
     assert spoken_answer(parcels, MON).endswith("a parcel from X, overdue.")
+
+
+def test_contents_named_in_answer():
+    from datetime import date as _d
+    p = [{"status": "coming_today", "sender_name": "Example Shop", "contents": ["Blue mug", "Tea towel"]}]
+    assert spoken_answer(p, _d(2027, 1, 4)) == (
+        "Coming today: a parcel from Example Shop (Blue mug and Tea towel)."
+    )

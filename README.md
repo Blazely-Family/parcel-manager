@@ -17,7 +17,6 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 3. "On its way" adds a parcel to the list. "Coming today" marks it as due today. "Delivered", "attempted delivery" and "awaiting collection" take it off the list. Return notices are ignored.
 4. **Morning nudge.** Each day at the morning nudge time, if any parcel is coming today, or has been on its way for at least **Wait after on its way** days, and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
 5. **Same-day nudge.** A "coming today" notice that lands after the morning nudge sends the same nudge straight away.
-
 6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, at any time of day; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
 There's no nudge while the gate is open.
@@ -68,8 +67,10 @@ The settings remember their values across restarts.
 Every shop words its emails differently, so fixed rules can't read them. When a **Shop email reader** is picked, any email no carrier rule recognises goes through three steps:
 
 1. **A quick filter.** Only emails using delivery words (deliver, shipped, dispatch, tracking, parcel, package...) are passed on, so sign-in codes and most newsletters never reach the model.
-2. **The model fills in a form**, using `ai_task.generate_data` with fixed fields: is it a delivery update, which shop, status, tracking number, expected-by date, and whether it's one of the parcels already listed. The email is marked as data, and the model is told never to follow instructions inside it.
-3. **Every answer is checked.** A tracking number must appear in the email, dates must be real and near, statuses must be known, and a "same parcel" answer must name a listed parcel. Anything else is dropped.
+2. **The model fills in a form**, using `ai_task.generate_data` with fixed fields: is it a delivery update, which shop, status, tracking number, expected-by date, what's in the parcel, and whether it's one of the parcels already listed. The email is marked as data, and the model is told never to follow instructions inside it.
+3. **Every answer is checked.** A tracking number must appear in the email, dates must be real and near, statuses must be known, and a "same parcel" answer must name a listed parcel. Contents are cut to 5 short, plain item names whose words all appear in the email. Anything else is dropped.
+
+**Contents** are only given to the `parcel_manager.expected` action (for voice), never to nudges or panel announcements. A later email about the same parcel doesn't wipe them. Carrier notices don't list contents, so those parcels have none.
 
 **De-duping:** parcels are matched by tracking number first, from any carrier or shop, so a shop's "shipped" email and the carrier's notices end up as one parcel. Without a number, the shop name is matched loosely, then the model's "same parcel" answer is used. If nothing matches, it's a new parcel, because an extra nudge beats a missed one.
 
@@ -79,7 +80,7 @@ Forwarded emails work too: the model reads the original sender from the forwarde
 
 ## Action: `parcel_manager.expected`
 
-Read-only. Returns `summary` (a short spoken answer such as "Coming today: a parcel from Example Shop. Also on its way: a parcel from Sample Store, due by Friday 8 January."), `count` and `parcels`. A script that calls it and returns the summary lets a voice assistant answer "is anything coming today?" or "when's my next parcel?".
+Read-only. Returns `summary` (a short spoken answer such as "Coming today: a parcel from Example Shop. Also on its way: a parcel from Sample Store (Blue mug), due by Friday 8 January."), `count` and `parcels`. A script that calls it and returns the summary lets a voice assistant answer "is anything coming today?" or "when's my next parcel?".
 
 ```yaml
 sequence:
@@ -119,6 +120,8 @@ custom_components/parcel_manager/
       looks_like_delivery.py   quick filter before asking the model
       build_request.py         the model's instructions and fixed fields
       to_notice.py             checks the answer -> Notice
+      clean_contents.py        keeps item names short, plain and from the email
+    ready.py           which parcels count today (on its way waits a few days)
     nudge.py           when to nudge
     message.py         the nudge's words
     answer.py          the spoken summary for voice

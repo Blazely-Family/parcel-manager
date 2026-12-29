@@ -77,3 +77,12 @@ def test_forgotten_after_days_past_due():
     assert age_out(p, date(2027, 1, 15), 7) != {}
     assert age_out(p, date(2027, 1, 16), 7) == {}
     assert age_out(p, date(2027, 3, 1), 0) != {}
+
+
+def test_contents_kept_and_never_wiped():
+    from nodes.notice import ON_THE_WAY as _W, COMING_TODAY as _C
+    first = Notice("Shop email", _W, "Example Shop", "33TEST0000002", None, None, contents=("Blue mug",))
+    later = Notice("Australia Post", _C, "Example Shop", "33TEST0000002", None, None)
+    parcels = apply_notice({}, first, date(2027, 1, 1))
+    parcels = apply_notice(parcels, later, date(2027, 1, 3))
+    assert next(iter(parcels.values()))["contents"] == ["Blue mug"]
