@@ -263,3 +263,41 @@ async def test_surprise_marked_early_stays_hidden(hass, freezer):
     assert hass.states.get("sensor.parcel_manager_surprises").state == "0"
     listed = hass.states.get("sensor.parcel_manager_expected_parcels")
     assert listed.attributes["parcels"][0]["sender_name"] == "Example Shop"
+
+
+async def test_ready_to_collect_alerts_then_reminds_until_collected(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    BODIES["c1"] = "Tracking number: 33TEST0000908\nCollect from: Example Post Shop\nCollect by: Fri 8 Jan"
+    _email(hass, "c1", "Your parcel from Example Shop is ready to collect")
+    await hass.async_block_till_done()
+    assert len(phone) == 1  # gate open, still told
+    assert phone[0].data["message"] == (
+        "A parcel from Example Shop is ready to collect from Example Post Shop, by Friday 8 January."
+    )
+    assert "actions" not in phone[0].data["data"]
+    assert panels[-1].data["variables"]["message"] == phone[0].data["message"]
+    state = hass.states.get("sensor.parcel_manager_expected_parcels")
+    assert state.state == "0"  # not coming to the door
+    assert state.attributes["ready_to_collect"][0]["collect_place"] == "Example Post Shop"
+
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["waiting_to_collect"][0]["tracking_end_spoken"] == "0, 9, 0, 8"
+    assert "Waiting to be collected" in answer["summary"]
+
+    # Next morning: reminder, gate open or not, and no gate nudge.
+    freezer.move_to(dt_util.parse_datetime("2027-01-05T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 2 and "ready to collect" in phone[1].data["message"]
+
+    reply = await hass.services.async_call(
+        DOMAIN, "mark_collected", {"tracking_end": "0908"}, blocking=True, return_response=True
+    )
+    assert reply["result"] == "collected"
+    freezer.move_to(dt_util.parse_datetime("2027-01-06T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 2  # no more reminders

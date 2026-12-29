@@ -10,6 +10,14 @@ assistant answer "is anything coming today?" or "when's my next parcel?".
 Surprise parcels come back masked: just "a parcel", no shop, contents or
 tracking number.
 
+parcel_manager.mark_collected
+In:  shop and/or tracking_end (at least one)
+Out: `result` (collected / which_one / none_waiting) and `reply_with`. Takes
+     a parcel waiting to be collected off the list, ending its reminders.
+
+`parcels` and `waiting_to_collect` rows carry `tracking_end` (last 4) and
+`tracking_end_spoken` ("0, 9, 0, 8"). Surprises have none.
+
 parcel_manager.mark_surprise
 In:  shop (required), tracking_end (optional: last digits of the number)
 Out: `result` (marked / waiting / which_one / nothing) and `reply_with`
@@ -27,11 +35,26 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .nodes.answer import spoken_answer
+from .nodes.collected import collected_reply
+from .nodes.tracking_end import tracking_end, tracking_end_spoken
 from .nodes.surprise_reply import surprise_reply
 
 SERVICE_EXPECTED = "expected"
 SERVICE_MARK_SURPRISE = "mark_surprise"
-_FIELDS = ("sender_name", "status", "by_date", "tracking", "carrier", "contents")
+SERVICE_MARK_COLLECTED = "mark_collected"
+_FIELDS = (
+    "sender_name", "status", "by_date", "tracking", "carrier", "contents",
+    "collect_place", "collect_by",
+)
+
+
+def _row(p: dict) -> dict:
+    """One parcel for the response, plus its tracking number's last 4."""
+    return {
+        **{k: p.get(k) for k in _FIELDS},
+        "tracking_end": tracking_end(p.get("tracking")),
+        "tracking_end_spoken": tracking_end_spoken(p.get("tracking")),
+    }
 
 
 def async_register(hass: HomeAssistant) -> None:
@@ -44,10 +67,12 @@ def async_register(hass: HomeAssistant) -> None:
             raise ServiceValidationError("Parcel Manager isn't set up")
         manager = entries[0].runtime_data
         expected = manager.shown
+        waiting = manager.waiting
         return {
-            "summary": spoken_answer(expected, dt_util.now().date()),
+            "summary": spoken_answer(expected, dt_util.now().date(), waiting),
             "count": len(expected),
-            "parcels": [{k: p.get(k) for k in _FIELDS} for p in expected],
+            "parcels": [_row(p) for p in expected],
+            "waiting_to_collect": [_row(p) for p in waiting],
         }
 
     hass.services.async_register(
@@ -69,6 +94,25 @@ def async_register(hass: HomeAssistant) -> None:
         _mark_surprise,
         schema=vol.Schema(
             {vol.Required("shop"): cv.string, vol.Optional("tracking_end"): cv.string}
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
+
+    async def _mark_collected(call: ServiceCall) -> ServiceResponse:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError("Parcel Manager isn't set up")
+        shop = str(call.data.get("shop") or "").strip()[:60] or None
+        end = str(call.data.get("tracking_end") or "").strip()[:40] or None
+        result, fits = entries[0].runtime_data.mark_collected(shop, end)
+        return {"result": result, "reply_with": collected_reply(result, fits)}
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_MARK_COLLECTED,
+        _mark_collected,
+        schema=vol.Schema(
+            {vol.Optional("shop"): cv.string, vol.Optional("tracking_end"): cv.string}
         ),
         supports_response=SupportsResponse.ONLY,
     )

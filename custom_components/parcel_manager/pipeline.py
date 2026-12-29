@@ -13,9 +13,12 @@ rules live in nodes/.
         Email -> (no carrier) shop_email nodes + adapters/ai_task -> Notice
         Notice -> ledger.apply_notice -> parcels
         Notice -> nudge.nudge_for_notice -> nudge
+        Notice -> collection.collection_alert_due -> surprise.mask -> collection.collection_message -> adapters/notify (no button)
 
     clock (every 30 s) -> ledger.age_out -> parcels
     clock -> nudge.morning_check_due -> ready.ready_today -> nudge.nudge_for_morning -> nudge
+    clock -> nudge.morning_check_due -> collection.waiting_parcels -> collection.reminder_message -> adapters/notify (no button)
+    voice "picked it up" -> collected.mark_collected
     gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
 
     nudge: expected.expected_parcels -> ready.ready_today -> surprise.mask -> message.nudge_message -> adapters/notify
@@ -55,6 +58,13 @@ from .const import (
     TICK_SECONDS,
 )
 from .nodes.carriers import read_notice
+from .nodes.collection import (
+    collection_alert_due,
+    collection_message,
+    reminder_message,
+    waiting_parcels,
+)
+from .nodes.collected import mark_collected
 from .nodes.expected import expected_parcels
 from .nodes.ledger import age_out, apply_notice, find_parcel, same_name
 from .nodes import surprise
@@ -120,6 +130,11 @@ class ParcelManager:
     def shown(self) -> list[dict[str, Any]]:
         """Expected parcels as safe to show anywhere: surprises masked."""
         return [surprise.mask(p) for p in self.expected]
+
+    @property
+    def waiting(self) -> list[dict[str, Any]]:
+        """Parcels waiting to be collected, as safe to show (surprises masked)."""
+        return [surprise.mask(p) for p in waiting_parcels(self.parcels)]
 
     @property
     def surprise_count(self) -> int:
@@ -190,6 +205,13 @@ class ParcelManager:
                 or same_name(p.get("sender_name"), last.get("sender_name"))
             ) for p in parcels.values()):
                 self.state["last_notice"] = surprise.mask_notice(last)
+        self._changed()
+        return result, fits
+
+    def mark_collected(self, shop: str | None, tracking_end: str | None) -> tuple[str, int]:
+        """Voice: "I've picked up the parcel from X". Returns (result, how many fit)."""
+        parcels, result, fits = mark_collected(self.parcels, shop, tracking_end)
+        self.state["parcels"] = parcels
         self._changed()
         return result, fits
 
@@ -280,6 +302,10 @@ class ParcelManager:
         ):
             await self._nudge(today)
 
+        if collection_alert_due(bool(self.settings["nudges_on"]), notice, today):
+            parcel = surprise.mask(parcels[after]) if after is not None else None
+            await self._collection_alert(today, parcel)
+
     async def _read_shop_email(self, email: Email) -> Notice | None:
         """No carrier rule matched: let the AI Task read it, if one is picked."""
         reader = self.cfg.get(CONF_SHOP_READER)
@@ -314,6 +340,8 @@ class ParcelManager:
             ready=self.ready(today),
         ):
             await self._nudge(today)
+        if self.settings["nudges_on"] and self.waiting:
+            await self._collection_alert(today, None, reminder=True)
 
     # ---- the gate ----------------------------------------------------------
 
@@ -356,6 +384,30 @@ class ParcelManager:
             message,
             action_id(today),
             OPEN_ACTION_TITLE,
+        )
+        await notify.announce_on_panels(
+            self.hass, self.cfg.get(CONF_PANEL_SCRIPT), message
+        )
+
+    async def _collection_alert(
+        self, today: date, parcel: dict[str, Any] | None, reminder: bool = False
+    ) -> None:
+        """Ready to collect: phones + panels, any gate state, no Open button.
+
+        reminder=True is the morning reminder about everything still waiting.
+        """
+        if reminder:
+            title, message = reminder_message(self.waiting, today)
+        else:
+            title, message = collection_message(parcel, today)
+        await notify.send_to_phones(
+            self.hass,
+            list(self.cfg.get(CONF_PHONES) or []),
+            title,
+            message,
+            None,
+            OPEN_ACTION_TITLE,
+            tag=notify.TAG_COLLECT,
         )
         await notify.announce_on_panels(
             self.hass, self.cfg.get(CONF_PANEL_SCRIPT), message

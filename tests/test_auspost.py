@@ -72,3 +72,39 @@ def test_unknown_kind():
 def test_other_senders_are_ignored():
     assert read_notice(mail("Your parcel is on its way", sender="shop@example.com")) is None
     assert read_notice(mail("on its way", sender="x@auspost.com.au.example.com")) is None
+
+
+# ---- ready to collect -------------------------------------------------------
+
+from nodes.carriers.auspost import collect_by, collect_place  # noqa: E402
+from nodes.notice import Email as _Email  # noqa: E402
+
+
+def collect_mail(subject, text, received=date(2027, 1, 4)):
+    return _Email("Australia Post <noreply@notifications.auspost.com.au>", subject, text, received)
+
+
+def test_ready_to_collect_reads_place_and_date():
+    n = read_notice(collect_mail(
+        "Your parcel from Example Shop is ready to collect",
+        "Tracking number: 33TEST0000001\nCollect from: Example Post Shop\nCollect by: Fri 8 Jan",
+    ))
+    assert n.kind == AWAITING_COLLECTION
+    assert n.collect_place == "Example Post Shop"
+    assert n.collect_by == date(2027, 1, 8)
+
+
+def test_place_stops_before_the_date_and_drops_odd_text():
+    assert collect_place("Collect it from Example Post Shop by 8 January 2027") == "Example Post Shop"
+    assert collect_place("Collect from: <b>{{ hack }}</b>") is None
+    assert collect_place("Nothing about where") is None
+
+
+def test_collect_by_without_year_rolls_over():
+    assert collect_by("Collect by 2 Jan", date(2026, 12, 29)) == date(2027, 1, 2)
+    assert collect_by("no date here", date(2026, 12, 29)) is None
+
+
+def test_missed_you_but_ready_to_collect_counts_as_collect():
+    n = read_notice(collect_mail("We missed you - your parcel is ready to collect", ""))
+    assert n.kind == AWAITING_COLLECTION
