@@ -6,7 +6,10 @@ Out: one or two plain sentences, e.g.
       from Sample Store, due by Friday 8 January."
 
 Answers both "anything coming today?" and "when's my next parcel?", and
-ends with any parcels waiting to be collected (and where), when given. When a
+ends with any parcels waiting to be collected (and where), when given. Who
+it's for is said when known: "for Sam" when a person said so, "addressed to
+Sam" when only the email suggested it (surprises are masked before this, so
+they never say). When a
 shop email listed the items, they're named too: "a parcel from Example Shop
 (Blue mug and Tea towel)". Nudges use nodes/message.py and never name them. The
 carrier's date is a latest date ("by"), so it is always said as "due by",
@@ -34,9 +37,18 @@ def _when(by: str | None, today: date) -> str:
     return f", due by {day.strftime('%A')} {day.day} {day.strftime('%B')}"
 
 
+def _for(p: dict[str, Any]) -> str:
+    """ "for Sam" when someone said so; "addressed to Sam" when only an email
+    suggested it (that's often just who ordered it)."""
+    name = p.get("for")
+    if not name:
+        return ""
+    return f" for {name}" if p.get("for_source") == "told" else f" addressed to {name}"
+
+
 def _parcel(p: dict[str, Any], today: date, with_date: bool) -> str:
     who = p.get("sender_name")
-    text = f"a parcel from {who}" if who else "a parcel"
+    text = "a parcel" + _for(p) + (f" from {who}" if who else "")
     if p.get("contents"):
         text += f" ({_join(list(p['contents']))})"
     return text + (_when(p.get("by_date"), today) if with_date else "")

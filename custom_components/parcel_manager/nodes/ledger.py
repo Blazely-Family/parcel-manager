@@ -7,7 +7,9 @@ A parcel is a plain dict so it can be saved as-is:
     key, carrier, sender_name, tracking, status, by_date, coming_today_on,
     on_the_way_since, contents, collect_place, collect_by, first_seen,
     last_notice, orders (shop order numbers), other_tracking (more numbers
-    for the same parcel, e.g. a shop's and the carrier's)
+    for the same parcel, e.g. a shop's and the carrier's), for + for_source
+    (who it's for: "email" when an email suggested it, "told" when a person
+    said; told always wins)
 Dates are ISO strings ("2027-01-04") so the list survives a restart.
 
 Rules
@@ -198,6 +200,8 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
         others = parcel.setdefault("other_tracking", [])
         if notice.tracking not in others:
             others.append(notice.tracking)
+    if notice.recipient and parcel.get("for_source") != "told":
+        parcel["for"], parcel["for_source"] = notice.recipient, "email"
     if notice.order and notice.order not in (parcel.get("orders") or []):
         parcel["orders"] = [*(parcel.get("orders") or []), notice.order]
     if notice.contents and parcel.get("contents"):

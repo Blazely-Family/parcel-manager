@@ -16,6 +16,33 @@ mark_surprise:
       example: Blue mug
       selector:
         text:
+    for_person:
+      required: false
+      example: Sam
+      selector:
+        text:
+mark_for:
+  fields:
+    person:
+      required: true
+      example: Sam
+      selector:
+        text:
+    shop:
+      required: false
+      example: Example Shop
+      selector:
+        text:
+    tracking_end:
+      required: false
+      example: "4821"
+      selector:
+        text:
+    item:
+      required: false
+      example: Blue mug
+      selector:
+        text:
 mark_collected:
   fields:
     shop:

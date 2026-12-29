@@ -10,6 +10,7 @@ rules live in nodes/.
 
     imap_content -> adapters/imap -> Email
         every email -> email_verdict -> Last email sensor + one log line
+        Email + Configure's people -> recipient.recipient -> Notice.recipient (who it's for)
         Notice -> duplicate.check (second copies, late notices) -> stop
         Email -> carriers.read_notice ----------------------------> Notice
         Email -> (no carrier) shop_email nodes + adapters/ai_task -> Notice
@@ -27,7 +28,8 @@ rules live in nodes/.
     gate-close and same-day nudges only when delivery_hours.in_delivery_hours
 
     nudge: expected.expected_parcels -> ready.ready_today -> surprise.mask -> message.nudge_message -> adapters/notify
-    voice "X is a surprise" -> surprise.mark; new parcels -> surprise.apply_marks
+    voice "X is a surprise (for Sam)" -> surprise.mark; "X is for Sam" -> recipient_mark.mark_for
+    new parcels -> surprise.apply_marks (all waiting marks, nodes/marks.py)
     shown anywhere (sensors, action) -> surprise.mask / surprise.mask_notice
 
     phone tap -> open_action.opens_gate -+
@@ -37,6 +39,7 @@ rules live in nodes/.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 
@@ -55,6 +58,7 @@ from .const import (
     CONF_GATE,
     CONF_IMAP_ENTRY,
     CONF_PANEL_SCRIPT,
+    CONF_PEOPLE,
     CONF_PHONES,
     CONF_SHOP_READER,
     DOMAIN,
@@ -82,6 +86,8 @@ from .nodes.expected import expected_parcels
 from .nodes.ledger import age_out, apply_notice
 from .nodes.match import find_parcel, same_name
 from .nodes import surprise
+from .nodes.recipient import parse_people, recipient
+from .nodes.recipient_mark import mark_for
 from .nodes.message import nudge_message
 from .nodes.nudge import (
     gate_close_parcels,
@@ -159,7 +165,9 @@ class ParcelManager:
     def surprise_count(self) -> int:
         """Surprise parcels listed + marks still waiting (never their names)."""
         listed = sum(1 for p in self.parcels.values() if p.get("surprise"))
-        return listed + len(self.state["surprise_marks"])
+        return listed + sum(
+            1 for m in self.state["surprise_marks"] if surprise.is_surprise_mark(m)
+        )
 
     @property
     def last_notice(self) -> dict[str, Any] | None:
@@ -215,12 +223,16 @@ class ParcelManager:
         self._changed()
 
     def mark_surprise(
-        self, shop: str, tracking_end: str | None, item: str | None = None
+        self,
+        shop: str,
+        tracking_end: str | None,
+        item: str | None = None,
+        for_person: str | None = None,
     ) -> tuple[str, int]:
-        """Voice: "the parcel from X (with Y in it) is a surprise". Returns (result, how many fit)."""
+        """Voice: "the parcel from X (with Y in it) is a surprise (for Sam)". Returns (result, how many fit)."""
         parcels, marks, result, fits = surprise.mark(
             self.parcels, self.state["surprise_marks"], shop, tracking_end,
-            dt_util.now().date(), item,
+            dt_util.now().date(), item, for_person,
         )
         self.state["parcels"], self.state["surprise_marks"] = parcels, marks
         if result == surprise.MARKED and self.state["last_notice"]:
@@ -233,6 +245,22 @@ class ParcelManager:
         self._changed()
         return result, fits
 
+    def mark_for(
+        self,
+        shop: str | None,
+        tracking_end: str | None,
+        item: str | None,
+        person: str,
+    ) -> tuple[str, int]:
+        """Voice: "the parcel from X is for Sam". Returns (result, how many fit)."""
+        parcels, marks, result, fits = mark_for(
+            self.parcels, self.state["surprise_marks"], shop, tracking_end,
+            item, person, dt_util.now().date(),
+        )
+        self.state["parcels"], self.state["surprise_marks"] = parcels, marks
+        self._changed()
+        return result, fits
+
     def mark_collected(self, shop: str | None, tracking_end: str | None) -> tuple[str, int]:
         """Voice: "I've picked up the parcel from X". Returns (result, how many fit)."""
         parcels, result, fits = mark_collected(self.parcels, shop, tracking_end)
@@ -241,8 +269,13 @@ class ParcelManager:
         return result, fits
 
     def clear_surprises(self) -> None:
-        """Device page only: forget every surprise mark (not offered by voice)."""
-        self.state["surprise_marks"] = []
+        """Device page only: forget every surprise mark (not offered by voice).
+
+        Who a parcel is for stays.
+        """
+        self.state["surprise_marks"] = surprise.without_surprises(
+            self.state["surprise_marks"]
+        )
         self.state["parcels"] = {
             k: {**p, "surprise": False} for k, p in self.parcels.items()
         }
@@ -294,6 +327,9 @@ class ParcelManager:
         if notice is None:
             self._record_verdict(ev.verdict(reason, email))
             return
+        notice = replace(
+            notice, recipient=recipient(email, parse_people(self.cfg.get(CONF_PEOPLE)))
+        )
 
         today = dt_util.now().date()
         repeat = duplicate.check(
@@ -356,7 +392,10 @@ class ParcelManager:
             status_before=(listed_before or {}).get("status"),
         ):
             # Not listed but a surprise mark is waiting: it might be that one.
-            hide = is_surprise or (before is None and bool(self.state["surprise_marks"]))
+            hide = is_surprise or (
+                before is None
+                and any(surprise.is_surprise_mark(m) for m in self.state["surprise_marks"])
+            )
             title, message = delivered_message(listed_before, notice, hide)
             await self._tell(title, message, panels=False)
 

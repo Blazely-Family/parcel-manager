@@ -53,6 +53,7 @@ There's no gate nudge while the gate is open.
 | Phones | Companion app phones that get the nudge with the Open for delivery button |
 | Panel announcement script | Optional. Run with `message` set to the nudge text |
 | Shop email reader (AI Task) | Optional. An AI Task entity that reads shop delivery emails. Leave empty to read carrier emails only |
+| People | Optional. One person per line, `Name: address, other name`, e.g. `Sam: sam@example.com, Samuel`. Used to say who a parcel is addressed to. Leave shared mailboxes out |
 
 ## Entities
 
@@ -114,6 +115,18 @@ sequence:
 
 Shops like Amazon often leave the tracking number out. Parcel Manager then tells parcels apart by order number, then by item name (shops cut long names short, so one only has to start the other). A generic sender such as "Online Seller" never matches a parcel on its own, and a shop name alone only matches when exactly one parcel from that shop is listed. An email that could be about more than one parcel changes nothing, rather than the wrong one. A notice that names a second tracking number for a listed parcel (the shop's and the carrier's) remembers both. A carrier's short consignment number matches the longer article number that starts with it (at least 10 characters), so a "collected" email that only gives the short one still clears the parcel.
 
+## Who it's for: `parcel_manager.mark_for`
+
+Best effort. When an email makes it clear, a parcel remembers who it's for:
+
+1. A delivery name in the email: "Ship to:", "Deliver to", "Recipient:", "Shipping address" and the like, or a courier subject that names the recipient. This comes first, because someone can order a parcel for someone else.
+2. The address the email was first sent to. Auto-forwarded mail keeps it in its headers (To, Delivered-To, X-Forwarded-For); a hand-forwarded email has it on the forwarded "To:" line. `+tags` are ignored.
+3. A greeting: "Hi Sam", "Dear Sam". Last, because it's usually the buyer.
+
+Only people listed under **People** in Configure count, and only when exactly one fits. Mail to a shared mailbox (left off the list) stays unknown rather than guessed. An email usually names whoever ordered it, so the spoken answer says "a parcel addressed to Sam".
+
+People can also just say: `parcel_manager.mark_for` with `person` (required) and which parcel (`shop`, `tracking_end`, `item`, as for surprises). That beats anything an email suggested, and the answer says "a parcel for Sam". It works before the parcel is listed, like a surprise mark. Rows from `parcel_manager.expected` and the parcel list sensor carry `for` and `for_source` (`told` or `email`).
+
 ## Surprises: `parcel_manager.mark_surprise`
 
 Say a parcel from a shop is a surprise, and Parcel Manager hides its shop, contents and tracking number everywhere: the parcel list sensor, the last notice sensor (subject included), nudges, panel announcements and `parcel_manager.expected`. It shows up as just "a parcel" and still counts for the gate.
@@ -121,7 +134,8 @@ Say a parcel from a shop is a surprise, and Parcel Manager hides its shop, conte
 - `shop` (required): who it's from, matched loosely. `tracking_end` (optional): the number's last few digits, only needed when two parcels from that shop are listed (the reply asks for them). `item` (optional): what's in it, as the shop's email names it ("the Amazon one with Bunny vs Monkey"); picks one of several parcels from the same shop, and a mark made early only fits a parcel with that item.
 - Mark it early: if nothing from that shop is listed yet, the **next** parcel from it becomes the surprise. A mark nobody matches expires after 60 days. Home Assistant's history keeps what a sensor showed before it was marked, so marking before the first email is the reliable way.
 - Returns `result` (marked, waiting, which_one, nothing) and `reply_with`, one spoken sentence.
-- There's no un-mark action on purpose, because a voice assistant can't tell who's asking. Use the **Clear surprises** button. It clears every mark at once.
+- `for_person` (optional): who it's for, "a surprise for Sam". Hidden like the rest: a surprise never says who it's for, so "a parcel for Sam" can't give it away.
+- There's no un-mark action on purpose, because a voice assistant can't tell who's asking. Use the **Clear surprises** button. It clears every surprise at once (who a parcel is for stays).
 - A surprise ends when its parcel leaves the list (delivered, collected or forgotten).
 
 ## Security
@@ -139,7 +153,7 @@ custom_components/parcel_manager/
   __init__.py          set up: manager, entities, action
   pipeline.py          wiring only: events and clock -> nodes -> entities and adapters
   config_flow.py       the setup / Configure form
-  services.py          the expected, mark_collected and mark_surprise actions
+  services.py          the expected, mark_collected, mark_surprise and mark_for actions
   entity.py            base entity (one device)
   sensor.py button.py switch.py time.py number.py   the entities
   nodes/               pure rules, no Home Assistant code
@@ -162,7 +176,11 @@ custom_components/parcel_manager/
     duplicate.py       second copies and late notices
     delivery_hours.py  is it delivery hours? (straight-away nudges)
     ready.py           which parcels count today (on its way waits a few days)
+    marks.py           "it's a surprise" / "it's for Sam" -> the parcel it fits, or waits for it
     surprise.py        surprise marks, and masking them wherever shown
+    recipient.py       who an email's parcel is for (delivery name, first address, greeting)
+    recipient_mark.py  "the parcel from X is for Sam"
+    recipient_reply.py the spoken reply to that
     surprise_reply.py  the spoken reply to a surprise mark
     collection.py      ready-to-collect alerts and when the morning reminder is due
     reminder_words.py  the reminder's fresh words (AI Task), checked, or plain
