@@ -73,17 +73,12 @@ TODAY_P = {"status": STATUS_COMING_TODAY, "sender_name": "A"}
 WAY_P = {"status": STATUS_ON_THE_WAY, "sender_name": "B"}
 
 
-def close(old="closing", new="closed", now=time(12), last=None, enabled=True):
-    return gate_close_parcels(enabled, old, new, [TODAY_P, WAY_P], now, AT, time(17), last, 30)
+def close(old="closing", new="closed", last=None, enabled=True):
+    return gate_close_parcels(enabled, old, new, [TODAY_P, WAY_P], last, 30)
 
 
-def test_gate_close_daytime_counts_both():
-    assert close() == [TODAY_P, WAY_P]
-
-
-def test_gate_close_evening_only_coming_today():
-    assert close(now=time(18)) == [TODAY_P]
-    assert close(now=time(7)) == [TODAY_P]
+def test_gate_close_only_coming_today():
+    assert close() == [TODAY_P]
 
 
 def test_gate_close_ignores_restarts_non_closes_and_cooldown():
@@ -92,5 +87,5 @@ def test_gate_close_ignores_restarts_non_closes_and_cooldown():
     assert close(old="closed") == []
     assert close(new="open") == []
     assert close(last=10) == []
-    assert close(last=31) == [TODAY_P, WAY_P]
+    assert close(last=31) == [TODAY_P]
     assert close(enabled=False) == []

@@ -266,9 +266,6 @@ class ParcelManager:
             old_state=old,
             new_state=new,
             expected=self.expected,
-            now=now.time(),
-            nudge_time=parse_time(self.settings["nudge_time"]),
-            on_the_way_until=parse_time(self.settings["on_the_way_until"]),
             minutes_since_last=minutes,
             cooldown_minutes=GATE_CLOSE_COOLDOWN_MINUTES,
         )

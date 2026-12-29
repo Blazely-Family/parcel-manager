@@ -29,7 +29,7 @@ async def async_setup_entry(
 ) -> None:
     manager = entry.runtime_data
     async_add_entities(
-        [SettingTime(manager, "nudge_time"), SettingTime(manager, "on_the_way_until")]
+        [SettingTime(manager, "nudge_time")]
     )
 
 

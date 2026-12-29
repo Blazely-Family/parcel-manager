@@ -16,8 +16,8 @@ Three moments can nudge:
   morning check, the morning nudge covers it.
 
 - gate_close_parcels(): the gate has just closed while a parcel is coming.
-  Coming-today parcels count at any time; on-the-way parcels only between
-  the morning nudge time and the "on its way until" time. A change from
+  Only coming-today parcels (incl. out for delivery) count, at any time;
+  "on its way" alone says too little about the day. A change from
   unknown/unavailable (e.g. a restart) is not a close, and there's at most
   one gate-close nudge per cooldown.
 
@@ -29,7 +29,7 @@ from __future__ import annotations
 from datetime import date, time
 from typing import Any
 
-from .ledger import STATUS_COMING_TODAY, STATUS_ON_THE_WAY
+from .ledger import STATUS_COMING_TODAY
 from .notice import COMING_TODAY, ON_THE_WAY, Notice
 
 # Gate states that mean "we don't know", not "open".
@@ -74,9 +74,6 @@ def gate_close_parcels(
     old_state: str | None,
     new_state: str | None,
     expected: list[dict[str, Any]],
-    now: time,
-    nudge_time: time,
-    on_the_way_until: time,
     minutes_since_last: float | None,
     cooldown_minutes: float,
 ) -> list[dict[str, Any]]:
@@ -87,10 +84,5 @@ def gate_close_parcels(
         return []
     if minutes_since_last is not None and minutes_since_last < cooldown_minutes:
         return []
-    on_way_hours = nudge_time <= now < on_the_way_until
-    return [
-        p
-        for p in expected
-        if p["status"] == STATUS_COMING_TODAY
-        or (p["status"] == STATUS_ON_THE_WAY and on_way_hours)
-    ]
+    # Only "coming today" (incl. out for delivery): "on its way" alone says too little.
+    return [p for p in expected if p["status"] == STATUS_COMING_TODAY]

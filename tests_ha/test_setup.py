@@ -198,6 +198,13 @@ async def test_gate_closing_with_parcel_nudges(hass, freezer):
     await hass.async_block_till_done()
     _email(hass, "1", "Your parcel from Example Shop is on its way")
     await hass.async_block_till_done()
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert phone == []  # on its way alone: no gate-close nudge
+
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    _email(hass, "2", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
     assert phone == []  # gate open
 
     hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
@@ -208,4 +215,4 @@ async def test_gate_closing_with_parcel_nudges(hass, freezer):
     hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
     await hass.async_block_till_done()
     assert len(phone) == 1
-    assert hass.states.get("time.parcel_manager_on_the_way_nudges_until").state == "17:00:00"
+    assert hass.states.get("time.parcel_manager_on_the_way_nudges_until") is None

@@ -18,7 +18,7 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 4. **Morning nudge.** Each day at the morning nudge time, if any parcel is on its way and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
 5. **Same-day nudge.** A "coming today" notice, or an "on its way" notice due by today, that lands after the morning nudge sends the same nudge straight away.
 
-6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. "Coming today" parcels count at any time. "On its way" parcels only count between the morning nudge and **On-the-way nudges until** (default 17:00). A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
+6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, at any time of day; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
 There's no nudge while the gate is open.
 
@@ -58,7 +58,6 @@ All entities are on one **Parcel Manager** device.
 | Clear parcel list | button (config) | Forgets every listed parcel, e.g. after a misread |
 | Nudges | switch (config) | Off = keep tracking, but nudge nobody |
 | Morning nudge | time (config) | Time of the daily nudge. Default 08:15 |
-| On-the-way nudges until | time (config) | After this, closing the gate only nudges for "coming today" parcels. Default 17:00 |
 | Forget after | number (config) | Days after a parcel's due-by date (or its last notice, when undated) before it's dropped, so a lost "delivered" email can't nudge forever. 0 = never. Default 7 |
 
 The settings remember their values across restarts.

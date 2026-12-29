@@ -81,9 +81,6 @@
     "time": {
       "nudge_time": {
         "name": "Morning nudge"
-      },
-      "on_the_way_until": {
-        "name": "On-the-way nudges until"
       }
     },
     "number": {
