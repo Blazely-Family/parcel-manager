@@ -8,6 +8,9 @@ Out: the same parcels, filtered, in the same order
 - "On its way" only counts from wait_days after the parcel went on its way:
   a first scan says little about the day, and nothing gets here sooner.
   Parcels saved before this rule existed use their first-seen date.
+- Overdue: a parcel that was "coming today" on an earlier day and didn't
+  turn up (now back to "on its way") skips the wait: the next day is a
+  likely day for it.
 """
 
 from __future__ import annotations
@@ -26,6 +29,8 @@ def ready_today(
     for p in expected:
         if p["status"] == STATUS_COMING_TODAY:
             out.append(p)
+        elif p["status"] == STATUS_ON_THE_WAY and p.get("coming_today_on"):
+            out.append(p)  # overdue: was due on an earlier day
         elif p["status"] == STATUS_ON_THE_WAY:
             since = p.get("on_the_way_since") or p.get("first_seen")
             if since and date.fromisoformat(since) + timedelta(days=wait_days) <= today:
