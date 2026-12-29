@@ -2,7 +2,7 @@
 
 A Home Assistant integration that keeps a list of parcels on their way, read from the carrier's notification emails, and nudges you to open the gate before the driver turns up.
 
-It exists because drivers often won't get out of the van when the gate is shut, and the carrier's "coming today" alert can land as the van arrives. So Parcel Manager nudges every morning while a parcel is on its way, not just on the day it's due. The carrier's date is only a latest date, and parcels often come days early.
+It exists because drivers often won't get out of the van when the gate is shut, and the carrier's "coming today" alert can land as the van arrives. So Parcel Manager nudges every morning while a parcel is on its way, not just on the day it's due, starting a couple of days after the first "on its way" notice (tunable). The carrier's date is only a latest date, and parcels often come days early.
 
 **The gate never opens or closes by itself.** It only opens when someone taps **Open for delivery**.
 
@@ -15,8 +15,8 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 1. The carrier sends delivery notices to a mailbox used only for them. Most carriers let you add a second address that gets a copy.
 2. Home Assistant's built-in [IMAP integration](https://www.home-assistant.io/integrations/imap/) watches that mailbox. Parcel Manager reads each new email from it. The mailbox is never changed: nothing is marked read, moved or deleted.
 3. "On its way" adds a parcel to the list. "Coming today" marks it as due today. "Delivered", "attempted delivery" and "awaiting collection" take it off the list. Return notices are ignored.
-4. **Morning nudge.** Each day at the morning nudge time, if any parcel is on its way and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
-5. **Same-day nudge.** A "coming today" notice, or an "on its way" notice due by today, that lands after the morning nudge sends the same nudge straight away.
+4. **Morning nudge.** Each day at the morning nudge time, if any parcel is coming today, or has been on its way for at least **Wait after on its way** days, and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
+5. **Same-day nudge.** A "coming today" notice that lands after the morning nudge sends the same nudge straight away.
 
 6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, at any time of day; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
@@ -58,6 +58,7 @@ All entities are on one **Parcel Manager** device.
 | Clear parcel list | button (config) | Forgets every listed parcel, e.g. after a misread |
 | Nudges | switch (config) | Off = keep tracking, but nudge nobody |
 | Morning nudge | time (config) | Time of the daily nudge. Default 08:15 |
+| Wait after on its way | number (config) | Days after a parcel's first "on its way" notice before the morning nudge counts it. "Coming today" always counts. Default 2 |
 | Forget after | number (config) | Days after a parcel's due-by date (or its last notice, when undated) before it's dropped, so a lost "delivered" email can't nudge forever. 0 = never. Default 7 |
 
 The settings remember their values across restarts.

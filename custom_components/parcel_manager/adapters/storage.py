@@ -18,6 +18,7 @@ from homeassistant.helpers.storage import Store
 
 from ..const import (
     DEFAULT_FORGET_AFTER_DAYS,
+    DEFAULT_ON_THE_WAY_WAIT_DAYS,
     DEFAULT_NUDGE_TIME,
     DOMAIN,
 )
@@ -36,6 +37,7 @@ def defaults() -> dict[str, Any]:
         "settings": {
             "nudge_time": DEFAULT_NUDGE_TIME,
             "forget_after_days": DEFAULT_FORGET_AFTER_DAYS,
+            "on_the_way_wait_days": DEFAULT_ON_THE_WAY_WAIT_DAYS,
             "nudges_on": True,
         },
     }

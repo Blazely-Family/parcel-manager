@@ -10,9 +10,10 @@ Three moments can nudge:
   moment after it, e.g. after a restart). The pipeline marks the day as
   checked whether or not a nudge went out, so opening the gate at 8:10 and
   closing it at 9 doesn't set off a late "morning" nudge.
-  nudge_for_morning() then says whether that check sends one.
+  nudge_for_morning() then says whether that check sends one, given the
+  parcels ready.ready_today() picked ("on its way" waits a couple of days).
 - nudge_for_notice(): a notice that lands after the morning check and says
-  the parcel is coming today (or is on the way and due by today). Before the
+  the parcel is coming today. Before the
   morning check, the morning nudge covers it.
 
 - gate_close_parcels(): the gate has just closed while a parcel is coming.
@@ -30,7 +31,7 @@ from datetime import date, time
 from typing import Any
 
 from .ledger import STATUS_COMING_TODAY
-from .notice import COMING_TODAY, ON_THE_WAY, Notice
+from .notice import COMING_TODAY, Notice
 
 # Gate states that mean "we don't know", not "open".
 _NOT_KNOWN = {None, "unknown", "unavailable"}
@@ -42,10 +43,10 @@ def morning_check_due(now: time, nudge_time: time, checked_today: bool) -> bool:
 
 
 def nudge_for_morning(
-    enabled: bool, gate_closed: bool, expected: list[dict[str, Any]]
+    enabled: bool, gate_closed: bool, ready: list[dict[str, Any]]
 ) -> bool:
-    """True when the morning check should send a nudge."""
-    return enabled and gate_closed and bool(expected)
+    """True when the morning check should send a nudge (ready = ready.ready_today)."""
+    return enabled and gate_closed and bool(ready)
 
 
 def nudge_for_notice(
@@ -60,13 +61,8 @@ def nudge_for_notice(
         return False
     if notice.received is not None and notice.received != today:
         return False  # an old email read late, e.g. after a restart
-    if notice.kind == COMING_TODAY:
-        return True
-    return (
-        notice.kind == ON_THE_WAY
-        and notice.by_date is not None
-        and notice.by_date <= today
-    )
+    # Only "coming today": "on its way" alone waits for a morning nudge.
+    return notice.kind == COMING_TODAY
 
 
 def gate_close_parcels(

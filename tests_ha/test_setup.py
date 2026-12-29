@@ -73,18 +73,25 @@ async def test_on_its_way_then_morning_nudge(hass, freezer):
     assert state.attributes["parcels"][0]["by_date"] == "2027-01-08"
     assert phone == []  # before the morning nudge time
 
-    freezer.move_to(dt_util.parse_datetime("2027-01-04T08:15:10+11:00"))
+    # "On its way" waits 2 days (default) before the morning nudge counts it.
+    for day in ("04", "05"):
+        freezer.move_to(dt_util.parse_datetime(f"2027-01-{day}T08:15:10+11:00"))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert phone == []
+
+    freezer.move_to(dt_util.parse_datetime("2027-01-06T08:15:10+11:00"))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 1
     assert phone[0].data["message"] == (
         "A parcel from Example Shop is on its way. Test Gate is closed."
     )
-    assert phone[0].data["data"]["actions"][0]["action"] == "PARCEL_MANAGER_OPEN_GATE_20270104"
+    assert phone[0].data["data"]["actions"][0]["action"] == "PARCEL_MANAGER_OPEN_GATE_20270106"
     assert panels[0].data["variables"]["message"] == phone[0].data["message"]
 
     # Only once a day.
-    freezer.move_to(dt_util.parse_datetime("2027-01-04T09:00:00+11:00"))
+    freezer.move_to(dt_util.parse_datetime("2027-01-06T09:00:00+11:00"))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 1

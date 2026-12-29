@@ -86,6 +86,9 @@
     "number": {
       "forget_after_days": {
         "name": "Forget after"
+      },
+      "on_the_way_wait_days": {
+        "name": "Wait after on its way"
       }
     }
   },

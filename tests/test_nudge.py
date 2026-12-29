@@ -39,8 +39,8 @@ def test_before_morning_check_waits():
     assert not nudge_for_notice(True, True, False, n(COMING_TODAY), TODAY)
 
 
-def test_on_the_way_only_when_due_today():
-    assert nudge_for_notice(True, True, True, n(ON_THE_WAY, by=TODAY), TODAY)
+def test_on_the_way_notice_never_nudges_at_once():
+    assert not nudge_for_notice(True, True, True, n(ON_THE_WAY, by=TODAY), TODAY)
     assert not nudge_for_notice(True, True, True, n(ON_THE_WAY, by=date(2027, 1, 8)), TODAY)
 
 

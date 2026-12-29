@@ -15,10 +15,10 @@ rules live in nodes/.
         Notice -> nudge.nudge_for_notice -> nudge
 
     clock (every 30 s) -> ledger.age_out -> parcels
-    clock -> nudge.morning_check_due -> nudge.nudge_for_morning -> nudge
+    clock -> nudge.morning_check_due -> ready.ready_today -> nudge.nudge_for_morning -> nudge
     gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
 
-    nudge: expected.expected_parcels -> message.nudge_message -> adapters/notify
+    nudge: expected.expected_parcels -> ready.ready_today -> message.nudge_message -> adapters/notify
 
     phone tap -> open_action.opens_gate -+
     Open gate button --------------------+-> adapters/gate.open_gate
@@ -64,6 +64,7 @@ from .nodes.nudge import (
 )
 from .nodes.notice import Email, Notice
 from .nodes.open_action import action_id, opens_gate
+from .nodes.ready import ready_today
 from .nodes.shop_email.build_request import build_request
 from .nodes.shop_email.looks_like_delivery import looks_like_delivery
 from .nodes.shop_email.to_notice import to_notice
@@ -105,6 +106,12 @@ class ParcelManager:
     @property
     def expected(self) -> list[dict[str, Any]]:
         return expected_parcels(self.parcels)
+
+    def ready(self, today: date) -> list[dict[str, Any]]:
+        """Expected parcels worth a nudge today (see nodes/ready.py)."""
+        return ready_today(
+            self.expected, today, int(self.settings["on_the_way_wait_days"])
+        )
 
     @property
     def last_notice(self) -> dict[str, Any] | None:
@@ -249,7 +256,7 @@ class ParcelManager:
         if nudge_for_morning(
             enabled=bool(self.settings["nudges_on"]),
             gate_closed=gate.is_closed(self.hass, self.gate_entity),
-            expected=self.expected,
+            ready=self.ready(today),
         ):
             await self._nudge(today)
 
@@ -280,7 +287,7 @@ class ParcelManager:
     async def _nudge(
         self, today: date, parcels: list[dict[str, Any]] | None = None
     ) -> None:
-        expected = parcels if parcels is not None else self.expected
+        expected = parcels if parcels is not None else self.ready(today)
         if not expected:
             return
         title, message = nudge_message(

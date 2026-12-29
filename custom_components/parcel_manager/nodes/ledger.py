@@ -5,7 +5,7 @@ Out: a new parcel list (the input is never changed)
 
 A parcel is a plain dict so it can be saved as-is:
     key, carrier, sender_name, tracking, status, by_date, coming_today_on,
-    first_seen, last_notice
+    on_the_way_since, first_seen, last_notice
 Dates are ISO strings ("2027-01-04") so the list survives a restart.
 
 Rules
@@ -123,6 +123,7 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
             "status": status or STATUS_ON_THE_WAY,
             "by_date": None,
             "coming_today_on": None,
+            "on_the_way_since": None,
             "first_seen": today.isoformat(),
             "last_notice": today.isoformat(),
         }
@@ -134,6 +135,8 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
             parcel["status"] = STATUS_ON_THE_WAY
     if notice.kind == COMING_TODAY:
         parcel["coming_today_on"] = today.isoformat()
+    if notice.kind == ON_THE_WAY and not parcel.get("on_the_way_since"):
+        parcel["on_the_way_since"] = today.isoformat()
     if notice.by_date is not None:
         parcel["by_date"] = notice.by_date.isoformat()
     if notice.sender_name and not parcel.get("sender_name"):
