@@ -14,6 +14,8 @@ CONF_SHOP_READER = "shop_reader"  # optional AI Task entity for shop emails
 
 # Settings on the device page (saved by adapters/storage.py)
 DEFAULT_NUDGE_TIME = "08:15:00"
+DEFAULT_DELIVERY_START = "07:00:00"  # straight-away nudges only in delivery hours
+DEFAULT_DELIVERY_END = "18:00:00"
 DEFAULT_FORGET_AFTER_DAYS = 7
 DEFAULT_ON_THE_WAY_WAIT_DAYS = 2  # morning nudges for "on its way" start after this
 GATE_CLOSE_COOLDOWN_MINUTES = 30  # at most one gate-close nudge this often

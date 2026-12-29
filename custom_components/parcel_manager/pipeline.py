@@ -10,6 +10,7 @@ rules live in nodes/.
 
     imap_content -> adapters/imap -> Email
         every email -> email_verdict -> Last email sensor + one log line
+        Notice -> duplicate.check (second copies, late notices) -> stop
         Email -> carriers.read_notice ----------------------------> Notice
         Email -> (no carrier) shop_email nodes + adapters/ai_task -> Notice
         Notice -> ledger.apply_notice -> parcels
@@ -23,6 +24,7 @@ rules live in nodes/.
     clock -> nudge.morning_check_due -> collection.waiting_parcels -> collection.reminder_message -> adapters/notify (no button)
     voice "picked it up" -> collected.mark_collected
     gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
+    gate-close and same-day nudges only when delivery_hours.in_delivery_hours
 
     nudge: expected.expected_parcels -> ready.ready_today -> surprise.mask -> message.nudge_message -> adapters/notify
     voice "X is a surprise" -> surprise.mark; new parcels -> surprise.apply_marks
@@ -69,7 +71,9 @@ from .nodes.collection import (
     waiting_parcels,
 )
 from .nodes.collected import mark_collected
+from .nodes import duplicate
 from .nodes import email_verdict as ev
+from .nodes.delivery_hours import in_delivery_hours
 from .nodes.delivered_away import delivered_away_due, delivered_message
 from .nodes.missed_alert import missed_alert_due, missed_message
 from .nodes.expected import expected_parcels
@@ -272,12 +276,12 @@ class ParcelManager:
     # ---- one email -------------------------------------------------------
 
     async def _read_email(self, data: dict[str, Any]) -> None:
-        uid = str(data.get("uid") or "")
-        if uid and uid in self.state["seen_uids"]:
+        seen_id = imap.seen_id(data)
+        if seen_id and seen_id in self.state["seen_uids"]:
             return
         email = await imap.email_from_event(self.hass, data, self.cfg[CONF_IMAP_ENTRY])
-        if uid:
-            self.state["seen_uids"].append(uid)
+        if seen_id:
+            self.state["seen_uids"].append(seen_id)
         notice = read_notice(email)
         reason = ev.CARRIER_NOTICE
         if notice is None:
@@ -287,6 +291,15 @@ class ParcelManager:
             return
 
         today = dt_util.now().date()
+        repeat = duplicate.check(
+            notice, today, self.state["recent_notices"], self.state["delivered_tracking"]
+        )
+        if repeat is not None:
+            self._record_verdict(ev.verdict(repeat, email))
+            return
+        self.state["recent_notices"], self.state["delivered_tracking"] = duplicate.remember(
+            notice, today, self.state["recent_notices"], self.state["delivered_tracking"]
+        )
         before = find_parcel(self.parcels, notice)
         was_surprise = before is not None and self.parcels[before].get("surprise")
         listed_before = surprise.mask(self.parcels[before]) if before is not None else None
@@ -314,7 +327,7 @@ class ParcelManager:
         self._record_verdict(ev.verdict(reason, email, notice, bool(is_surprise)))
 
         if nudge_for_notice(
-            enabled=bool(self.settings["nudges_on"]),
+            enabled=bool(self.settings["nudges_on"]) and self._delivery_hours(),
             gate_closed=gate.is_closed(self.hass, self.gate_entity),
             checked_today=self.state["checked_on"] == today.isoformat(),
             notice=notice,
@@ -404,7 +417,7 @@ class ParcelManager:
             (now - datetime.fromisoformat(last)).total_seconds() / 60 if last else None
         )
         parcels = gate_close_parcels(
-            enabled=bool(self.settings["nudges_on"]),
+            enabled=bool(self.settings["nudges_on"]) and self._delivery_hours(),
             old_state=old,
             new_state=new,
             expected=self.expected,
@@ -416,6 +429,14 @@ class ParcelManager:
         self.state["gate_close_nudged_at"] = now.isoformat()
         self._changed()
         await self._nudge(now.date(), parcels)
+
+    def _delivery_hours(self) -> bool:
+        """Is it delivery hours now? (straight-away nudges only)"""
+        return in_delivery_hours(
+            dt_util.now().time(),
+            parse_time(self.settings["delivery_start"]),
+            parse_time(self.settings["delivery_end"]),
+        )
 
     # ---- outputs ---------------------------------------------------------
 

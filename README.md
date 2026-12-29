@@ -16,13 +16,17 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 2. Home Assistant's built-in [IMAP integration](https://www.home-assistant.io/integrations/imap/) watches that mailbox. Parcel Manager reads each new email from it. The mailbox is never changed: nothing is marked read, moved or deleted.
 3. "On its way" adds a parcel to the list. "Coming today" marks it as due today. "Delivered" takes it off the list. "Attempted delivery" ("we missed you") keeps it as **missed**: not coming to the door and not ready to pick up yet (see 8). "Ready to collect" moves it to waiting at a pick-up point (see 7), and another "coming today" (a second attempt) moves it back. Return notices are ignored.
 4. **Morning nudge.** Each day at the morning nudge time, if any parcel is coming today, or has been on its way for at least **Wait after on its way** days, or was due on an earlier day and hasn't come (it skips the wait), and the gate is closed, the picked phones get a notification with an **Open for delivery** button and the panel script runs with the same message.
-5. **Same-day nudge.** A "coming today" notice that lands after the morning nudge sends the same nudge straight away.
-6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, at any time of day; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
+5. **Same-day nudge.** A "coming today" notice that lands after the morning nudge sends the same nudge straight away, during delivery hours (see below).
+6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, during delivery hours; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
 7. **Ready to collect.** A "ready to collect" notice tells the picked phones and panels straight away, with where and by when if the email says, whatever the gate is doing and with no Open button. Then every morning at the morning nudge time it reminds again until the parcel is collected: a "delivered" notice, or `parcel_manager.mark_collected` (e.g. by voice, "I've picked up the parcel from Example Shop"). A missed or waiting parcel never counts for gate nudges, and **Forget after** never drops it.
 8. **Missed, and delivered while out.** A "we missed you" notice tells the picked phones straight away ("Oh no, it looks like we've missed a parcel from ..."). When nobody is home it says the parcel came while everyone was out, and the panels stay quiet; otherwise the panels hear it too. A "delivered" notice while nobody is home tells the phones. "Home" is Home Assistant's Home zone (`zone.home`, people with a tracker); when it can't tell, it counts as home. Old emails read late don't set either off, and surprises are shown as "a parcel".
 
 There's no gate nudge while the gate is open.
+
+**Second copies.** The same notice can arrive twice (the carrier's own copy and a forwarded one). The second copy, the same kind of notice for the same parcel sent the same day, changes nothing and alerts nobody. A late notice for a tracking number that was delivered in the last 14 days is ignored too, so a delivered parcel can't come back on the list.
+
+**Delivery hours.** Gate-close and same-day nudges only go out between **Deliveries from** and **Deliveries until** (default 7:00 to 18:00), so closing the gate at night says nothing. The morning nudge, and the missed, delivered-while-out and ready-to-collect alerts, aren't affected.
 
 **Why was an email ignored?** The **Last email** sensor (diagnostic) says `read` or `ignored` for the last email of any kind, with a reason (for example "The shop email reader said it isn't a delivery update") and the sender's domain. Each email also gets one log line at info level. Neither ever shows the subject or body, since the mailbox may get sign-in codes, and a surprise parcel's sender is left out.
 
@@ -60,10 +64,13 @@ All entities are on one **Parcel Manager** device.
 | Last notice | sensor | Kind of the last carrier email read (on its way, coming today, delivered...), with its subject and time |
 | Open gate for delivery | button | Opens the gate (only if it's closed) |
 | Clear parcel list | button (config) | Forgets every listed parcel, e.g. after a misread |
+| Last email | sensor (diagnostic) | Read or ignored for the last email of any kind, and why. Never the subject |
 | Surprises | sensor (diagnostic) | How many surprises are set, listed or waiting. Never says what they are |
 | Clear surprises | button (config) | Forgets every surprise mark, so those parcels show in full again |
 | Nudges | switch (config) | Off = keep tracking, but nudge nobody |
 | Morning nudge | time (config) | Time of the daily nudge. Default 08:15 |
+| Deliveries from | time (config) | Start of delivery hours for gate-close and same-day nudges. Default 07:00 |
+| Deliveries until | time (config) | End of delivery hours. Default 18:00 |
 | Wait after on its way | number (config) | Days after a parcel's first "on its way" notice before the morning nudge counts it. "Coming today" always counts. Default 2 |
 | Forget after | number (config) | Days after a parcel's due-by date (or its last notice, when undated) before it's dropped, so a lost "delivered" email can't nudge forever. 0 = never. Default 7 |
 
@@ -145,6 +152,8 @@ custom_components/parcel_manager/
       build_request.py         the model's instructions and fixed fields
       to_notice.py             checks the answer -> Notice
       clean_contents.py        keeps item names short, plain and from the email
+    duplicate.py       second copies and late notices
+    delivery_hours.py  is it delivery hours? (straight-away nudges)
     ready.py           which parcels count today (on its way waits a few days)
     surprise.py        surprise marks, and masking them wherever shown
     surprise_reply.py  the spoken reply to a surprise mark

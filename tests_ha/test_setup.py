@@ -383,3 +383,52 @@ async def test_overdue_coming_today_nudges_next_morning(hass, freezer):
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 1 and "Example Shop" in phone[0].data["message"]
+
+
+async def test_gate_close_after_hours_says_nothing(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    _email(hass, "2", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T21:16:00+11:00"))
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert phone == [] and panels == []  # 9:16 PM: outside delivery hours
+
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "time", "set_value",
+        {"entity_id": "time.parcel_manager_deliveries_until", "time": "22:00:00"},
+        blocking=True,
+    )
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert len(phone) == 1  # the setting moved the end of delivery hours
+
+
+async def test_second_copy_of_a_notice_does_nothing(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    for uid in ("r1", "r2"):  # AusPost's copy, then a forwarded copy
+        BODIES[uid] = "Tracking number: 33TEST0000999\nCollect from: Example Post Shop"
+        _email(hass, uid, "Your parcel from Example Shop is ready to collect")
+        await hass.async_block_till_done()
+    assert len(phone) == 1
+    assert hass.states.get("sensor.parcel_manager_last_email").attributes["reason"] == "repeat"
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert len(answer["waiting_to_collect"]) == 1
+
+
+async def test_reused_uid_with_a_new_date_is_read(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    freezer.move_to(dt_util.parse_datetime("2027-01-05T11:00:00+11:00"))
+    BODIES["1"] = "Tracking number: 33TEST0000001\nCollect from: Example Post Shop"
+    _email(hass, "1", "Your parcel from Example Shop is ready to collect")  # same uid, new email
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "ready to collect" in phone[0].data["message"]

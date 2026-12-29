@@ -17,6 +17,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from ..const import (
+    DEFAULT_DELIVERY_END,
+    DEFAULT_DELIVERY_START,
     DEFAULT_FORGET_AFTER_DAYS,
     DEFAULT_ON_THE_WAY_WAIT_DAYS,
     DEFAULT_NUDGE_TIME,
@@ -33,11 +35,15 @@ def defaults() -> dict[str, Any]:
         "seen_uids": [],
         "checked_on": None,
         "last_notice": None,
+        "recent_notices": [],  # duplicate.remember: repeats to skip
+        "delivered_tracking": [],  # duplicate.remember: recently delivered
         "last_email": None,  # what was decided about the last email (email_verdict)
         "gate_close_nudged_at": None,
         "surprise_marks": [],
         "settings": {
             "nudge_time": DEFAULT_NUDGE_TIME,
+            "delivery_start": DEFAULT_DELIVERY_START,
+            "delivery_end": DEFAULT_DELIVERY_END,
             "forget_after_days": DEFAULT_FORGET_AFTER_DAYS,
             "on_the_way_wait_days": DEFAULT_ON_THE_WAY_WAIT_DAYS,
             "nudges_on": True,

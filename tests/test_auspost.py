@@ -108,3 +108,21 @@ def test_collect_by_without_year_rolls_over():
 def test_missed_you_but_ready_to_collect_counts_as_collect():
     n = read_notice(collect_mail("We missed you - your parcel is ready to collect", ""))
     assert n.kind == AWAITING_COLLECTION
+
+
+def test_ready_to_collect_real_layout():
+    """Laid out like a real AusPost email (made-up place and number)."""
+    from nodes.notice import AWAITING_COLLECTION, Email
+    from nodes.carriers.auspost import read
+
+    text = (
+        "Australia Post Please collect it by . VIEW ONLINE Awaiting collection From Online Seller "
+        "Tracking number: 33TEST0000123 Collect from: Example Post Office 1 EXAMPLE ST "
+        "EXAMPLETOWN TAS 7000 Collect by: ID required: Proof of identity Size: 10 x 10 x 10cm"
+    )
+    n = read(Email("Australia Post <noreply@notifications.auspost.com.au>",
+                   "Your parcel from Online Seller is ready to collect", text, None))
+    assert n.kind == AWAITING_COLLECTION
+    assert n.tracking == "33TEST0000123"
+    assert n.collect_place and n.collect_place.startswith("Example Post Office")
+    assert n.collect_by is None
