@@ -117,7 +117,7 @@ custom_components/parcel_manager/
   __init__.py          set up: manager, entities, action
   pipeline.py          wiring only: events and clock -> nodes -> entities and adapters
   config_flow.py       the setup / Configure form
-  services.py          the parcel_manager.expected action
+  services.py          the expected and mark_surprise actions
   entity.py            base entity (one device)
   sensor.py button.py switch.py time.py number.py   the entities
   nodes/               pure rules, no Home Assistant code
