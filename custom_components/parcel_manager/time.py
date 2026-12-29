@@ -1,7 +1,11 @@
-"""Time platform: Morning nudge.
+"""Time platform: Morning nudge, and On-the-way nudges until.
 
-The time each day when, if a parcel is on the way and the gate is closed,
-the nudge goes out. Saved across restarts. Default 08:15.
+Morning nudge: the time each day when, if a parcel is on the way and the
+gate is closed, the nudge goes out. Default 08:15.
+On-the-way nudges until: when the gate closes, parcels that are only "on its
+way" (not "coming today") nudge between the morning nudge and this time.
+Default 17:00. Coming-today parcels nudge at any time.
+Both are saved across restarts.
 """
 
 from __future__ import annotations
@@ -23,18 +27,24 @@ async def async_setup_entry(
     entry: ParcelConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([MorningNudgeTime(entry.runtime_data)])
+    manager = entry.runtime_data
+    async_add_entities(
+        [SettingTime(manager, "nudge_time"), SettingTime(manager, "on_the_way_until")]
+    )
 
 
-class MorningNudgeTime(ParcelEntity, TimeEntity):
+class SettingTime(ParcelEntity, TimeEntity):
+    """One time setting; the key is both the translation key and the setting."""
+
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, manager) -> None:
-        super().__init__(manager, "nudge_time")
+    def __init__(self, manager, key: str) -> None:
+        super().__init__(manager, key)
+        self._key = key
 
     @property
     def native_value(self) -> time:
-        return parse_time(self.manager.settings["nudge_time"])
+        return parse_time(self.manager.settings[self._key])
 
     async def async_set_value(self, value: time) -> None:
-        self.manager.set_setting("nudge_time", value.strftime("%H:%M:%S"))
+        self.manager.set_setting(self._key, value.strftime("%H:%M:%S"))

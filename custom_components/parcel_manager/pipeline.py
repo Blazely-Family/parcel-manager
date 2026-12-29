@@ -16,6 +16,7 @@ rules live in nodes/.
 
     clock (every 30 s) -> ledger.age_out -> parcels
     clock -> nudge.morning_check_due -> nudge.nudge_for_morning -> nudge
+    gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
 
     nudge: expected.expected_parcels -> message.nudge_message -> adapters/notify
 
@@ -32,7 +33,10 @@ from typing import Any, Callable
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 
 from .adapters import ai_task, gate, imap, notify
@@ -44,6 +48,7 @@ from .const import (
     CONF_PHONES,
     CONF_SHOP_READER,
     DOMAIN,
+    GATE_CLOSE_COOLDOWN_MINUTES,
     OPEN_ACTION_TITLE,
     TICK_SECONDS,
 )
@@ -51,7 +56,12 @@ from .nodes.carriers import read_notice
 from .nodes.expected import expected_parcels
 from .nodes.ledger import age_out, apply_notice
 from .nodes.message import nudge_message
-from .nodes.nudge import morning_check_due, nudge_for_morning, nudge_for_notice
+from .nodes.nudge import (
+    gate_close_parcels,
+    morning_check_due,
+    nudge_for_morning,
+    nudge_for_notice,
+)
 from .nodes.notice import Email, Notice
 from .nodes.open_action import action_id, opens_gate
 from .nodes.shop_email.build_request import build_request
@@ -119,6 +129,11 @@ class ParcelManager:
         self._unsubs.append(bus.async_listen(imap.EVENT_IMAP_CONTENT, self._on_imap))
         self._unsubs.append(bus.async_listen(EVENT_PHONE_ACTION, self._on_phone_action))
         self._unsubs.append(
+            async_track_state_change_event(
+                self.hass, [self.gate_entity], self._on_gate_change
+            )
+        )
+        self._unsubs.append(
             async_track_time_interval(
                 self.hass, self._on_tick, timedelta(seconds=TICK_SECONDS)
             )
@@ -153,6 +168,13 @@ class ParcelManager:
     @callback
     def _on_tick(self, now: datetime) -> None:
         self.hass.async_create_task(self._run_clock(now))
+
+    @callback
+    def _on_gate_change(self, event: Event) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        self.hass.async_create_task(
+            self._gate_changed(old.state if old else None, new.state if new else None)
+        )
 
     @callback
     def _on_phone_action(self, event: Event) -> None:
@@ -231,10 +253,37 @@ class ParcelManager:
         ):
             await self._nudge(today)
 
+    # ---- the gate ----------------------------------------------------------
+
+    async def _gate_changed(self, old: str | None, new: str | None) -> None:
+        now = dt_util.now()
+        last = self.state.get("gate_close_nudged_at")
+        minutes = (
+            (now - datetime.fromisoformat(last)).total_seconds() / 60 if last else None
+        )
+        parcels = gate_close_parcels(
+            enabled=bool(self.settings["nudges_on"]),
+            old_state=old,
+            new_state=new,
+            expected=self.expected,
+            now=now.time(),
+            nudge_time=parse_time(self.settings["nudge_time"]),
+            on_the_way_until=parse_time(self.settings["on_the_way_until"]),
+            minutes_since_last=minutes,
+            cooldown_minutes=GATE_CLOSE_COOLDOWN_MINUTES,
+        )
+        if not parcels:
+            return
+        self.state["gate_close_nudged_at"] = now.isoformat()
+        self._changed()
+        await self._nudge(now.date(), parcels)
+
     # ---- outputs ---------------------------------------------------------
 
-    async def _nudge(self, today: date) -> None:
-        expected = self.expected
+    async def _nudge(
+        self, today: date, parcels: list[dict[str, Any]] | None = None
+    ) -> None:
+        expected = parcels if parcels is not None else self.expected
         if not expected:
             return
         title, message = nudge_message(

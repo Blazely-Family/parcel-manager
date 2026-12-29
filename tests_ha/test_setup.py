@@ -189,3 +189,23 @@ async def test_shop_email_read_by_ai_task(hass, freezer):
                                          "subject": "Sign-in code", "date": dt_util.now()})
     await hass.async_block_till_done()
     assert len(asked) == 1
+
+
+async def test_gate_closing_with_parcel_nudges(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    _email(hass, "1", "Your parcel from Example Shop is on its way")
+    await hass.async_block_till_done()
+    assert phone == []  # gate open
+
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    # Open and close again straight away: cooldown, no second nudge.
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert len(phone) == 1
+    assert hass.states.get("time.parcel_manager_on_the_way_nudges_until").state == "17:00:00"
