@@ -3,7 +3,8 @@
 In:  the parcel list, a shop name and/or the end of a tracking number
 Out: (new parcel list, result, how many fit); the input is never changed
 
-Only parcels waiting to be collected count. Matching uses ledger.fits, so
+Only parcels waiting to be collected (or missed, in case it was picked up
+before the "ready" email came) count. Matching uses ledger.fits, so
 "from Example Shop" and "ending in 1234" both work.
 - One fits: it leaves the list (COLLECTED), and its morning reminders stop.
 - Two or more fit and nothing narrows it down: WHICH_ONE, nothing changes.
@@ -14,7 +15,7 @@ surprise parcel gives nothing away.
 
 from __future__ import annotations
 
-from .ledger import STATUS_READY_TO_COLLECT, Parcels, fits
+from .ledger import HELD, Parcels, fits
 
 COLLECTED = "collected"
 WHICH_ONE = "which_one"
@@ -27,7 +28,7 @@ def mark_collected(
     waiting = [
         k
         for k, p in parcels.items()
-        if p["status"] == STATUS_READY_TO_COLLECT and fits(p, shop, tracking_end)
+        if p["status"] in HELD and fits(p, shop, tracking_end)
     ]
     if not waiting:
         return parcels, NONE_WAITING, 0

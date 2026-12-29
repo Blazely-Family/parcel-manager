@@ -301,3 +301,22 @@ async def test_ready_to_collect_alerts_then_reminds_until_collected(hass, freeze
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 2  # no more reminders
+
+
+async def test_missed_then_ready_to_collect(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    BODIES["m1"] = "Tracking number: 33TEST0000777"
+    _email(hass, "m1", "We missed you: your parcel from Example Shop")
+    await hass.async_block_till_done()
+    assert phone == []  # missed: no alert of its own
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["missed"][0]["tracking_end"] == "0777"
+    assert "Missed delivery" in answer["summary"]
+    BODIES["m2"] = "Tracking number: 33TEST0000777\nCollect from: Example Post Shop"
+    _email(hass, "m2", "Your parcel from Example Shop is ready to collect")
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "Example Post Shop" in phone[0].data["message"]
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert answer["missed"] == [] and len(answer["waiting_to_collect"]) == 1

@@ -80,3 +80,13 @@ def test_answer_mentions_waiting():
     assert spoken_answer([], TODAY, w) == (
         "No parcels are on their way. Waiting to be collected: a parcel from Example Shop at Example Post Shop."
     )
+
+
+def test_missed_can_be_marked_collected_and_is_spoken():
+    from nodes.collection import missed_parcels
+    parcels = {"a": {"status": "missed", "sender_name": "Example Shop", "tracking": "33TEST0001111"}}
+    assert len(missed_parcels(parcels)) == 1
+    assert mark_collected(parcels, "Example Shop", None)[1] == COLLECTED
+    assert spoken_answer([], TODAY, [], list(parcels.values())) == (
+        "No parcels are on their way. Missed delivery, not ready to pick up yet: a parcel from Example Shop."
+    )

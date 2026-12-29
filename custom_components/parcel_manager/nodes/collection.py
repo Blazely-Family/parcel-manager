@@ -12,6 +12,9 @@ nothing to do with the gate: it goes out whether the gate is open or shut,
 and never offers to open it. Old emails read late (e.g. after a restart)
 don't set it off.
 
+missed_parcels() lists parcels whose delivery was missed but that aren't
+ready to pick up yet (shown to voice, no alert of their own).
+
 waiting_parcels() and reminder_message() are for the morning reminder:
 every day at the morning nudge time while anything is waiting to be
 collected, whatever the gate is doing.
@@ -22,7 +25,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from .ledger import STATUS_READY_TO_COLLECT, Parcels
+from .ledger import STATUS_MISSED, STATUS_READY_TO_COLLECT, Parcels
 from .notice import AWAITING_COLLECTION, Notice
 
 TITLE = "Parcel ready to collect"
@@ -68,3 +71,8 @@ def reminder_message(waiting: list[dict[str, Any]], today: date) -> tuple[str, s
     if len(waiting) == 1:
         return TITLE, collection_message(waiting[0], today)[1]
     return TITLE, f"{len(waiting)} parcels are waiting to be collected."
+
+
+def missed_parcels(parcels: Parcels) -> list[dict[str, Any]]:
+    """Parcels whose delivery was missed and aren't ready to pick up yet."""
+    return [p for p in parcels.values() if p["status"] == STATUS_MISSED]

@@ -61,6 +61,7 @@ from .nodes.carriers import read_notice
 from .nodes.collection import (
     collection_alert_due,
     collection_message,
+    missed_parcels,
     reminder_message,
     waiting_parcels,
 )
@@ -135,6 +136,11 @@ class ParcelManager:
     def waiting(self) -> list[dict[str, Any]]:
         """Parcels waiting to be collected, as safe to show (surprises masked)."""
         return [surprise.mask(p) for p in waiting_parcels(self.parcels)]
+
+    @property
+    def missed(self) -> list[dict[str, Any]]:
+        """Missed deliveries not ready to pick up yet (surprises masked)."""
+        return [surprise.mask(p) for p in missed_parcels(self.parcels)]
 
     @property
     def surprise_count(self) -> int:
