@@ -2,6 +2,7 @@
   "domain": "parcel_manager",
   "name": "Parcel Manager",
   "after_dependencies": [
+    "ai_task",
     "imap",
     "mobile_app",
     "script"
@@ -13,5 +14,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/Blazely-Family/parcel-manager/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

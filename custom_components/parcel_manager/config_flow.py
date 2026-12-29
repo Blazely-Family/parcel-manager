@@ -1,8 +1,8 @@
 """Config flow: setting up Parcel Manager, and Configure.
 
 In:  what the person fills in on HA's standard form
-Out: one entry holding the IMAP entry, the gate, the phones and the panel
-     script
+Out: one entry holding the IMAP entry, the gate, the phones, the panel
+     script and (optionally) the AI Task entity that reads shop emails
 
 The same form is used to set up and to Configure, built once in _schema().
 Phones are listed from the Companion app notify actions that exist when the
@@ -30,6 +30,7 @@ from .const import (
     CONF_IMAP_ENTRY,
     CONF_PANEL_SCRIPT,
     CONF_PHONES,
+    CONF_SHOP_READER,
     DOMAIN,
     NAME,
 )
@@ -64,6 +65,9 @@ def _schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
             ),
             vol.Optional(CONF_PANEL_SCRIPT, description=keep(CONF_PANEL_SCRIPT)): (
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="script"))
+            ),
+            vol.Optional(CONF_SHOP_READER, description=keep(CONF_SHOP_READER)): (
+                selector.EntitySelector(selector.EntitySelectorConfig(domain="ai_task"))
             ),
         }
     )

@@ -10,6 +10,7 @@ CONF_IMAP_ENTRY = "imap_entry"  # the IMAP config entry that reads the mailbox
 CONF_GATE = "gate"  # cover to check and open
 CONF_PHONES = "phones"  # notify.mobile_app_* action names
 CONF_PANEL_SCRIPT = "panel_script"  # script with a `message` field
+CONF_SHOP_READER = "shop_reader"  # optional AI Task entity for shop emails
 
 # Settings on the device page (saved by adapters/storage.py)
 DEFAULT_NUDGE_TIME = "08:15:00"
