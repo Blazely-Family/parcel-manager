@@ -371,3 +371,15 @@ async def test_last_email_says_why_without_the_subject(hass, freezer):
     await hass.async_block_till_done()
     state = hass.states.get("sensor.parcel_manager_last_email")
     assert state.state == "read" and state.attributes["kind"] == "on_the_way"
+
+
+async def test_overdue_coming_today_nudges_next_morning(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    BODIES["o1"] = "Your parcel 33TEST0000888 is coming today."
+    _email(hass, "o1", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
+    phone.clear()
+    freezer.move_to(dt_util.parse_datetime("2027-01-05T08:15:10+11:00"))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(phone) == 1 and "Example Shop" in phone[0].data["message"]

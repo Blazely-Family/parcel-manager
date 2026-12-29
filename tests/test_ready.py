@@ -35,3 +35,16 @@ def test_ledger_keeps_first_on_the_way_date():
     parcels = apply_notice({}, n, date(2027, 1, 1))
     parcels = apply_notice(parcels, n, date(2027, 1, 3))
     assert next(iter(parcels.values()))["on_the_way_since"] == "2027-01-01"
+
+
+def test_overdue_coming_today_skips_the_wait():
+    """Due yesterday, didn't come: age_out made it on_the_way again; nudge today."""
+    from nodes.ledger import age_out
+    from nodes.notice import COMING_TODAY
+
+    yesterday = date(2027, 1, 3)
+    parcels = apply_notice({}, Notice("Shop email", COMING_TODAY, "Example Shop", None, None, yesterday), yesterday)
+    aged = age_out(parcels, TODAY, 7)
+    p = list(aged.values())[0]
+    assert p["status"] == STATUS_ON_THE_WAY
+    assert ready_today([p], TODAY, 2) == [p]
