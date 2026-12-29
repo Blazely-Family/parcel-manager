@@ -5,7 +5,8 @@ Out: one or two plain sentences, e.g.
      "Coming today: a parcel from Example Shop. Also on its way: a parcel
       from Sample Store, due by Friday 8 January."
 
-Answers both "anything coming today?" and "when's my next parcel?". When a
+Answers both "anything coming today?" and "when's my next parcel?", and
+ends with any parcels waiting to be collected (and where), when given. When a
 shop email listed the items, they're named too: "a parcel from Example Shop
 (Blue mug and Tea towel)". Nudges use nodes/message.py and never name them. The
 carrier's date is a latest date ("by"), so it is always said as "due by",
@@ -47,10 +48,28 @@ def _join(items: list[str]) -> str:
     return ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def spoken_answer(expected: list[dict[str, Any]], today: date) -> str:
-    """Say what's coming today and what else is on its way."""
+def _waiting(p: dict[str, Any], today: date) -> str:
+    text = _parcel(p, today, False)
+    if p.get("collect_place"):
+        text += f" at {p['collect_place']}"
+    return text
+
+
+def spoken_answer(
+    expected: list[dict[str, Any]],
+    today: date,
+    waiting: list[dict[str, Any]] | None = None,
+) -> str:
+    """Say what's coming today, what else is on its way, and what's waiting."""
+    pickup = ""
+    if waiting:
+        pickup = (
+            " Waiting to be collected: "
+            + _join([_waiting(p, today) for p in waiting])
+            + "."
+        )
     if not expected:
-        return "No parcels are on their way."
+        return "No parcels are on their way." + pickup
     coming = [p for p in expected if p["status"] == STATUS_COMING_TODAY]
     later = [p for p in expected if p["status"] != STATUS_COMING_TODAY]
     parts = []
@@ -61,4 +80,4 @@ def spoken_answer(expected: list[dict[str, Any]], today: date) -> str:
     if later:
         lead = "Also on its way: " if coming else "On its way: "
         parts.append(lead + _join([_parcel(p, today, True) for p in later]) + ".")
-    return " ".join(parts)
+    return " ".join(parts) + pickup

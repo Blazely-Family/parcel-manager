@@ -60,3 +60,5 @@ class Notice:
     received: date | None  # the day the notice was sent
     same_as: str | None = None  # key of a listed parcel this is about, if known
     contents: tuple[str, ...] = ()  # item names, when a shop email lists them
+    collect_place: str | None = None  # where to pick it up (awaiting collection)
+    collect_by: date | None = None  # last day to pick it up, when the email says

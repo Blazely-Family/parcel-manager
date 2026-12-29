@@ -86,3 +86,20 @@ def test_contents_kept_and_never_wiped():
     parcels = apply_notice({}, first, date(2027, 1, 1))
     parcels = apply_notice(parcels, later, date(2027, 1, 3))
     assert next(iter(parcels.values()))["contents"] == ["Blue mug"]
+
+
+def test_ready_to_collect_stays_until_delivered():
+    from nodes.ledger import STATUS_READY_TO_COLLECT
+    from nodes.expected import expected_parcels
+    from nodes.notice import AWAITING_COLLECTION as _A, DELIVERED as _D, ON_THE_WAY as _W
+    t = "33TEST0000003"
+    parcels = apply_notice({}, Notice("Australia Post", _W, "Example Shop", t, None, None), date(2027, 1, 1))
+    parcels = apply_notice(parcels, Notice("Australia Post", _A, None, t, None, None,
+                                           collect_place="Example Post Shop", collect_by=date(2027, 1, 8)),
+                           date(2027, 1, 3))
+    p = next(iter(parcels.values()))
+    assert p["status"] == STATUS_READY_TO_COLLECT and p["collect_place"] == "Example Post Shop"
+    assert expected_parcels(parcels) == []  # not coming to the door: no gate nudges
+    parcels = apply_notice(parcels, Notice("Australia Post", _W, None, t, None, None), date(2027, 1, 4))
+    assert next(iter(parcels.values()))["status"] == STATUS_READY_TO_COLLECT
+    assert apply_notice(parcels, Notice("Australia Post", _D, None, t, None, None), date(2027, 1, 5)) == {}

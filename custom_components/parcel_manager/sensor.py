@@ -51,7 +51,11 @@ class ExpectedSensor(ParcelEntity, SensorEntity):
         return {
             "parcels": [
                 {k: p.get(k) for k in _PARCEL_FIELDS} for p in self.manager.shown
-            ]
+            ],
+            "ready_to_collect": [
+                {k: p.get(k) for k in (*_PARCEL_FIELDS, "collect_place", "collect_by")}
+                for p in self.manager.waiting
+            ],
         }
 
 

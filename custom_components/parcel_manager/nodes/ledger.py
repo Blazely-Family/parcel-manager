@@ -5,7 +5,8 @@ Out: a new parcel list (the input is never changed)
 
 A parcel is a plain dict so it can be saved as-is:
     key, carrier, sender_name, tracking, status, by_date, coming_today_on,
-    on_the_way_since, contents, first_seen, last_notice
+    on_the_way_since, contents, collect_place, collect_by, first_seen,
+    last_notice
 Dates are ISO strings ("2027-01-04") so the list survives a restart.
 
 Rules
@@ -13,12 +14,14 @@ Rules
 - Label created / on the way / coming today / exception add the parcel or
   move it along. A later "on the way" never undoes "coming today" on the
   same day.
-- Delivered, attempted delivery and awaiting collection end it: the parcel
-  isn't coming to the door any more, so it leaves the list.
+- Delivered and attempted delivery end it: it leaves the list.
+- Awaiting collection keeps it as ready_to_collect (with collect_place and
+  collect_by when known) until a "delivered" notice says it was picked up.
+  It no longer counts as coming to the door (see expected.py).
 - Returns and unknown notices change nothing.
 - age_out(): "coming today" only lasts for that day, and a parcel nobody has
   heard about for a while is forgotten (see forget_after_days), so a lost
-  "delivered" email can't nudge forever.
+  "delivered" email can't nudge forever. Ready-to-collect parcels are kept.
 """
 
 from __future__ import annotations
@@ -42,10 +45,21 @@ from .notice import (
 STATUS_LABEL_CREATED = "label_created"
 STATUS_ON_THE_WAY = "on_the_way"
 STATUS_COMING_TODAY = "coming_today"
-STATUSES = [STATUS_LABEL_CREATED, STATUS_ON_THE_WAY, STATUS_COMING_TODAY]
+STATUS_READY_TO_COLLECT = "ready_to_collect"  # waiting at a pick-up point
+STATUSES = [
+    STATUS_LABEL_CREATED,
+    STATUS_ON_THE_WAY,
+    STATUS_COMING_TODAY,
+    STATUS_READY_TO_COLLECT,
+]
 
-_ENDS = {DELIVERED, ATTEMPTED, AWAITING_COLLECTION}
-_RANK = {STATUS_LABEL_CREATED: 0, STATUS_ON_THE_WAY: 1, STATUS_COMING_TODAY: 2}
+_ENDS = {DELIVERED, ATTEMPTED}
+_RANK = {
+    STATUS_LABEL_CREATED: 0,
+    STATUS_ON_THE_WAY: 1,
+    STATUS_COMING_TODAY: 2,
+    STATUS_READY_TO_COLLECT: 3,
+}
 
 Parcels = dict[str, dict[str, Any]]
 
@@ -65,6 +79,25 @@ def same_name(a: str | None, b: str | None) -> bool:
     """Loose name match: "Example Shop" == "exampleshop" == "Example-Shop"."""
     norm = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
     return bool(norm(a)) and norm(a) == norm(b)
+
+
+def tracking_tail(text: str | None) -> str:
+    """Letters and digits only, upper case: for "ends in ..." matching."""
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+
+
+def fits(parcel: dict[str, Any], shop: str | None, tracking_end: str | None) -> bool:
+    """Does what someone said ("from X", "ending in 1234") fit this parcel?
+
+    Either part may be missing, not both. The shop matches loosely
+    (same_name); tracking_end must be the end of the tracking number.
+    """
+    end = tracking_tail(tracking_end)
+    if not shop and not end:
+        return False
+    if shop and not same_name(parcel.get("sender_name"), shop):
+        return False
+    return not end or tracking_tail(parcel.get("tracking")).endswith(end)
 
 
 def find_parcel(parcels: Parcels, notice: Notice) -> str | None:
@@ -108,6 +141,8 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
         status = STATUS_ON_THE_WAY
     elif notice.kind == COMING_TODAY:
         status = STATUS_COMING_TODAY
+    elif notice.kind == AWAITING_COLLECTION:
+        status = STATUS_READY_TO_COLLECT
     elif notice.kind == EXCEPTION:
         status = None  # still coming; keep whatever status it had
     else:
@@ -142,6 +177,10 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
         parcel["by_date"] = notice.by_date.isoformat()
     if notice.sender_name and not parcel.get("sender_name"):
         parcel["sender_name"] = notice.sender_name
+    if notice.collect_place:
+        parcel["collect_place"] = notice.collect_place
+    if notice.collect_by is not None:
+        parcel["collect_by"] = notice.collect_by.isoformat()
     if notice.contents and not parcel.get("contents"):
         parcel["contents"] = list(notice.contents)  # a later email never wipes them
     if notice.tracking and not parcel.get("tracking"):
@@ -153,8 +192,10 @@ def apply_notice(parcels: Parcels, notice: Notice, today: date) -> Parcels:
 def age_out(parcels: Parcels, today: date, forget_after_days: int) -> Parcels:
     """Return the list with yesterday's "coming today" undone and stale parcels gone.
 
-    forget_after_days counts from the parcel's "expected by" date, or from its
-    last notice when it has no date. 0 means never forget.
+    forget_after_days counts from the parcel's "expected by" date, else its
+    last notice. 0 means never forget. A parcel waiting to be collected is
+    never forgotten: it keeps its morning reminder until someone says it was
+    picked up (collected.mark_collected) or a "delivered" notice comes.
     """
     out: Parcels = {}
     for key, parcel in parcels.items():
@@ -164,8 +205,12 @@ def age_out(parcels: Parcels, today: date, forget_after_days: int) -> Parcels:
             and p.get("coming_today_on") != today.isoformat()
         ):
             p["status"] = STATUS_ON_THE_WAY
-        if forget_after_days > 0:
-            since = p.get("by_date") or p.get("last_notice") or p.get("first_seen")
+        if forget_after_days > 0 and p["status"] != STATUS_READY_TO_COLLECT:
+            since = (
+                p.get("by_date")
+                or p.get("last_notice")
+                or p.get("first_seen")
+            )
             if since and today > date.fromisoformat(since) + timedelta(
                 days=forget_after_days
             ):

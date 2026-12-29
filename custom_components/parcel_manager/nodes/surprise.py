@@ -26,7 +26,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from .ledger import Parcels, same_name
+from .ledger import Parcels, fits, tracking_tail
 
 MARK_DAYS = 60
 MARKED = "marked"  # a listed parcel is now a surprise
@@ -38,13 +38,11 @@ Marks = list[dict[str, Any]]
 
 
 def _end(text: str | None) -> str:
-    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+    return tracking_tail(text)
 
 
 def _fits(parcel: dict[str, Any], shop: str, tracking_end: str) -> bool:
-    if not same_name(parcel.get("sender_name"), shop):
-        return False
-    return not tracking_end or _end(parcel.get("tracking")).endswith(tracking_end)
+    return bool(shop) and fits(parcel, shop, tracking_end)
 
 
 def mark(
