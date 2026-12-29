@@ -1,11 +1,11 @@
-"""Time platform: Morning nudge, and On-the-way nudges until.
+"""Time platform: Morning nudge, Deliveries from, Deliveries until.
 
 Morning nudge: the time each day when, if a parcel is on the way and the
 gate is closed, the nudge goes out. Default 08:15.
-On-the-way nudges until: when the gate closes, parcels that are only "on its
-way" (not "coming today") nudge between the morning nudge and this time.
-Default 17:00. Coming-today parcels nudge at any time.
-Both are saved across restarts.
+Deliveries from / until: straight-away nudges (the gate closing, or a
+"coming today" email arriving) only go out between these. Default 07:00 to
+18:00. See nodes/delivery_hours.py.
+All are saved across restarts.
 """
 
 from __future__ import annotations
@@ -29,7 +29,11 @@ async def async_setup_entry(
 ) -> None:
     manager = entry.runtime_data
     async_add_entities(
-        [SettingTime(manager, "nudge_time")]
+        [
+            SettingTime(manager, "nudge_time"),
+            SettingTime(manager, "delivery_start"),
+            SettingTime(manager, "delivery_end"),
+        ]
     )
 
 

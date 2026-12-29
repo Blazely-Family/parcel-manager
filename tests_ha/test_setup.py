@@ -383,3 +383,27 @@ async def test_overdue_coming_today_nudges_next_morning(hass, freezer):
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(phone) == 1 and "Example Shop" in phone[0].data["message"]
+
+
+async def test_gate_close_after_hours_says_nothing(hass, freezer):
+    phone, panels = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    _email(hass, "2", "Your parcel from Example Shop is coming today")
+    await hass.async_block_till_done()
+    freezer.move_to(dt_util.parse_datetime("2027-01-04T21:16:00+11:00"))
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert phone == [] and panels == []  # 9:16 PM: outside delivery hours
+
+    hass.states.async_set(GATE, "open", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "time", "set_value",
+        {"entity_id": "time.parcel_manager_deliveries_until", "time": "22:00:00"},
+        blocking=True,
+    )
+    hass.states.async_set(GATE, "closed", {"friendly_name": "Test Gate"})
+    await hass.async_block_till_done()
+    assert len(phone) == 1  # the setting moved the end of delivery hours

@@ -94,6 +94,12 @@
     "time": {
       "nudge_time": {
         "name": "Morning nudge"
+      },
+      "delivery_start": {
+        "name": "Deliveries from"
+      },
+      "delivery_end": {
+        "name": "Deliveries until"
       }
     },
     "number": {

@@ -23,6 +23,7 @@ rules live in nodes/.
     clock -> nudge.morning_check_due -> collection.waiting_parcels -> collection.reminder_message -> adapters/notify (no button)
     voice "picked it up" -> collected.mark_collected
     gate closes -> nudge.gate_close_parcels -> nudge (those parcels)
+    gate-close and same-day nudges only when delivery_hours.in_delivery_hours
 
     nudge: expected.expected_parcels -> ready.ready_today -> surprise.mask -> message.nudge_message -> adapters/notify
     voice "X is a surprise" -> surprise.mark; new parcels -> surprise.apply_marks
@@ -70,6 +71,7 @@ from .nodes.collection import (
 )
 from .nodes.collected import mark_collected
 from .nodes import email_verdict as ev
+from .nodes.delivery_hours import in_delivery_hours
 from .nodes.delivered_away import delivered_away_due, delivered_message
 from .nodes.missed_alert import missed_alert_due, missed_message
 from .nodes.expected import expected_parcels
@@ -314,7 +316,7 @@ class ParcelManager:
         self._record_verdict(ev.verdict(reason, email, notice, bool(is_surprise)))
 
         if nudge_for_notice(
-            enabled=bool(self.settings["nudges_on"]),
+            enabled=bool(self.settings["nudges_on"]) and self._delivery_hours(),
             gate_closed=gate.is_closed(self.hass, self.gate_entity),
             checked_today=self.state["checked_on"] == today.isoformat(),
             notice=notice,
@@ -404,7 +406,7 @@ class ParcelManager:
             (now - datetime.fromisoformat(last)).total_seconds() / 60 if last else None
         )
         parcels = gate_close_parcels(
-            enabled=bool(self.settings["nudges_on"]),
+            enabled=bool(self.settings["nudges_on"]) and self._delivery_hours(),
             old_state=old,
             new_state=new,
             expected=self.expected,
@@ -416,6 +418,14 @@ class ParcelManager:
         self.state["gate_close_nudged_at"] = now.isoformat()
         self._changed()
         await self._nudge(now.date(), parcels)
+
+    def _delivery_hours(self) -> bool:
+        """Is it delivery hours now? (straight-away nudges only)"""
+        return in_delivery_hours(
+            dt_util.now().time(),
+            parse_time(self.settings["delivery_start"]),
+            parse_time(self.settings["delivery_end"]),
+        )
 
     # ---- outputs ---------------------------------------------------------
 
