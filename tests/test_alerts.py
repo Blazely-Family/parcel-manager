@@ -12,6 +12,7 @@ from nodes.missed_alert import (
 )
 from nodes.notice import (
     ATTEMPTED,
+    ON_THE_WAY,
     COMING_TODAY,
     DELIVERED,
     Notice,
@@ -65,3 +66,10 @@ def test_delivered_message_names():
     assert delivered_message({"sender_name": "Other Shop"}, n, True)[1] == (
         "A parcel was delivered while everyone was out."
     )
+
+
+def test_no_delivered_while_out_for_a_parcel_waiting_to_collect():
+    n = _notice(DELIVERED)
+    assert not delivered_away_due(True, n, TODAY, False, status_before="ready_to_collect")
+    assert delivered_away_due(True, n, TODAY, False, status_before=ON_THE_WAY)
+    assert delivered_away_due(True, n, TODAY, False, status_before=ATTEMPTED)

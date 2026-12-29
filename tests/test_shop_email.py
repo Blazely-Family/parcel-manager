@@ -126,3 +126,32 @@ def test_request_names_every_status_word():
                    "awaiting_collection", "exception", "return"):
         assert f"= {status}" in req.instructions
     assert "ready to collect email is never coming_today" in req.instructions
+
+
+READY = Email(
+    sender="Someone <someone@example.com>",
+    subject="Fwd: Your parcel from Online Seller is ready to collect",
+    text="Awaiting collection\nTracking number: 33TEST0000000001\nCollect from: Sampletown Post Office\n1 Sample St, Sampletown\nCollect by: 14 Jan 2027",
+    received=TODAY,
+)
+
+
+def test_ready_to_collect_keeps_place_and_date_from_the_email():
+    n = to_notice(
+        answer(status="awaiting_collection", collect_from="Sampletown Post Office, 1 Sample St", collect_by="2027-01-14"),
+        READY, {}, TODAY,
+    )
+    assert n.collect_by == date(2027, 1, 14)
+    assert n.collect_place == "Sampletown Post Office, 1 Sample St"  # two lines joined is fine
+    n = to_notice(answer(status="awaiting_collection", collect_from="Sampletown Post Office"), READY, {}, TODAY)
+    assert n.collect_place == "Sampletown Post Office"
+
+
+def test_made_up_place_and_date_dropped():
+    n = to_notice(
+        answer(status="awaiting_collection", collect_from="Sampletown Post Office, 9 Other Rd", collect_by="2020-01-01"),
+        READY, {}, TODAY,
+    )
+    assert n.collect_place is None and n.collect_by is None
+    n = to_notice(answer(status="coming_today", collect_from="Sampletown Post Office"), READY, {}, TODAY)
+    assert n.collect_place is None  # only for ready to collect

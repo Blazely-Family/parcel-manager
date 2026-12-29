@@ -20,7 +20,7 @@ Shops: optionally, delivery emails from shops ("shipped", "out for delivery") ar
 6. **Gate-close nudge.** If the gate closes while a parcel is coming, the nudge goes out straight away. Only "coming today" parcels (including "out for delivery") count, during delivery hours; "on its way" alone doesn't say when it'll turn up. A close straight after a restart doesn't count, and there's at most one of these nudges every 30 minutes.
 
 7. **Ready to collect.** A "ready to collect" notice tells the picked phones and panels straight away, with where and by when if the email says, whatever the gate is doing and with no Open button. Then every morning at the morning nudge time it reminds again until the parcel is collected: a "delivered" notice, or `parcel_manager.mark_collected` (e.g. by voice, "I've picked up the parcel from Example Shop"). A missed or waiting parcel never counts for gate nudges, and **Forget after** never drops it.
-8. **Missed, and delivered while out.** A "we missed you" notice tells the picked phones straight away ("Oh no, it looks like we've missed a parcel from ..."). When nobody is home it says the parcel came while everyone was out, and the panels stay quiet; otherwise the panels hear it too. A "delivered" notice while nobody is home tells the phones. "Home" is Home Assistant's Home zone (`zone.home`, people with a tracker); when it can't tell, it counts as home. Old emails read late don't set either off, and surprises are shown as "a parcel".
+8. **Missed, and delivered while out.** A "we missed you" notice tells the picked phones straight away ("Oh no, it looks like we've missed a parcel from ..."). When nobody is home it says the parcel came while everyone was out, and the panels stay quiet; otherwise the panels hear it too. A "delivered" notice while nobody is home tells the phones, except for a parcel that was waiting to collect (then it just means someone picked it up). A "collected" or "you've picked up" notice counts as delivered. "Home" is Home Assistant's Home zone (`zone.home`, people with a tracker); when it can't tell, it counts as home. Old emails read late don't set either off, and surprises are shown as "a parcel".
 
 There's no gate nudge while the gate is open.
 
@@ -151,6 +151,7 @@ custom_components/parcel_manager/
       looks_like_delivery.py   quick filter before asking the model
       build_request.py         the model's instructions and fixed fields
       to_notice.py             checks the answer -> Notice
+      collect_details.py       checks the pick-up place and collect-by date
       clean_contents.py        keeps item names short, plain and from the email
     duplicate.py       second copies and late notices
     delivery_hours.py  is it delivery hours? (straight-away nudges)

@@ -126,3 +126,8 @@ def test_ready_to_collect_real_layout():
     assert n.tracking == "33TEST0000123"
     assert n.collect_place and n.collect_place.startswith("Example Post Office")
     assert n.collect_by is None
+
+
+def test_collected_counts_as_delivered():
+    assert read_notice(mail("Your parcel from Example Shop has been collected")).kind == DELIVERED
+    assert read_notice(mail("Your parcel update", "You've picked up your parcel from Sampletown Post Office")).kind == DELIVERED

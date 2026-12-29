@@ -346,7 +346,10 @@ class ParcelManager:
             title, message = missed_message(parcel, home)
             await self._tell(title, message, panels=home is not False)
 
-        if delivered_away_due(on, notice, today, presence.anyone_home(self.hass)):
+        if delivered_away_due(
+            on, notice, today, presence.anyone_home(self.hass),
+            status_before=(listed_before or {}).get("status"),
+        ):
             # Not listed but a surprise mark is waiting: it might be that one.
             hide = is_surprise or (before is None and bool(self.state["surprise_marks"]))
             title, message = delivered_message(listed_before, notice, hide)

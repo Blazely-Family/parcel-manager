@@ -432,3 +432,42 @@ async def test_reused_uid_with_a_new_date_is_read(hass, freezer):
     _email(hass, "1", "Your parcel from Example Shop is ready to collect")  # same uid, new email
     await hass.async_block_till_done()
     assert len(phone) == 1 and "ready to collect" in phone[0].data["message"]
+
+
+async def test_collected_while_out_clears_without_delivered_alert(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T11:00:00+11:00")
+    hass.states.async_set("zone.home", "0")
+    BODIES["c1"] = "Tracking number: 33TEST0000777\nCollect from: Sampletown Post Office"
+    _email(hass, "c1", "Your parcel from Example Shop is ready to collect")
+    await hass.async_block_till_done()
+    sent = len(phone)  # the ready to collect alert
+    BODIES["c2"] = "Tracking number: 33TEST0000777"
+    _email(hass, "c2", "Your parcel from Example Shop has been collected")
+    await hass.async_block_till_done()
+    assert len(phone) == sent  # picking it up isn't "delivered while everyone was out"
+    assert hass.states.get("sensor.parcel_manager_expected_parcels").state == "0"
+
+
+async def test_shop_reader_ready_to_collect_keeps_place_for_a_surprise(hass, freezer):
+    phone, _ = await _setup(hass, freezer, "2027-01-04T10:00:00+11:00")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def generate(call: ServiceCall):
+        return {"data": {"is_delivery_update": True, "shop": "Example Shop",
+                         "status": "awaiting_collection", "tracking_number": "33TEST0000888",
+                         "expected_by": "", "same_as": "none", "contents": "",
+                         "collect_from": "Sampletown Post Office, 1 Sample St", "collect_by": ""}}
+
+    hass.services.async_register("ai_task", "generate_data", generate, supports_response=SupportsResponse.ONLY)
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "shop_reader": "ai_task.test_reader"})
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "mark_surprise", {"shop": "Example Shop"}, blocking=True, return_response=True)
+    BODIES["r1"] = "Awaiting collection\nTracking number: 33TEST0000888\nCollect from: Sampletown Post Office\n1 Sample St"
+    hass.bus.async_fire("imap_content", {"entry_id": IMAP_ID, "uid": "r1", "sender": "someone@example.com",
+                                         "subject": "Fwd: Your parcel is ready to collect", "date": dt_util.now()})
+    await hass.async_block_till_done()
+    waiting = hass.states.get("sensor.parcel_manager_expected_parcels").attributes["ready_to_collect"]
+    assert waiting[0]["collect_place"] == "Sampletown Post Office, 1 Sample St"
+    assert waiting[0]["sender_name"] is None  # still a surprise
+    assert any("Sampletown Post Office" in c.data["message"] for c in phone)
+    assert not any("Example" in c.data["message"] for c in phone)
