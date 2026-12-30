@@ -34,6 +34,7 @@ def defaults() -> dict[str, Any]:
         "parcels": {},
         "seen_uids": [],
         "checked_on": None,
+        "collect_alerted_on": None,  # day the last pick-up alert went out
         "last_notice": None,
         "recent_notices": [],  # duplicate.remember: repeats to skip
         "delivered_tracking": [],  # duplicate.remember: recently delivered

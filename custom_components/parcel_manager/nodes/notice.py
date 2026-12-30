@@ -62,3 +62,4 @@ class Notice:
     contents: tuple[str, ...] = ()  # item names, when a shop email lists them
     collect_place: str | None = None  # where to pick it up (awaiting collection)
     collect_by: date | None = None  # last day to pick it up, when the email says
+    order: str | None = None  # the shop's order number, when the email has one

@@ -20,7 +20,9 @@ to pick up yet) rows carry `tracking_end` (last 4) and
 `tracking_end_spoken` ("0, 9, 0, 8"). Surprises have none.
 
 parcel_manager.mark_surprise
-In:  shop (required), tracking_end (optional: last digits of the number)
+In:  shop (required), tracking_end (optional: last digits of the number),
+     item (optional: what's in it, e.g. a name from the shop's email; picks
+     one of several parcels from the same shop)
 Out: `result` (marked / waiting / which_one / nothing) and `reply_with`
      (one spoken sentence). There is no un-mark action on purpose: voice
      can't tell who's asking. Use the Clear surprises button instead.
@@ -88,7 +90,8 @@ def async_register(hass: HomeAssistant) -> None:
             raise ServiceValidationError("Parcel Manager isn't set up")
         shop = str(call.data.get("shop") or "").strip()[:60]
         end = str(call.data.get("tracking_end") or "").strip()[:40] or None
-        result, fits = entries[0].runtime_data.mark_surprise(shop, end)
+        item = str(call.data.get("item") or "").strip()[:80] or None
+        result, fits = entries[0].runtime_data.mark_surprise(shop, end, item)
         return {"result": result, "reply_with": surprise_reply(result, shop, fits)}
 
     hass.services.async_register(
@@ -96,7 +99,11 @@ def async_register(hass: HomeAssistant) -> None:
         SERVICE_MARK_SURPRISE,
         _mark_surprise,
         schema=vol.Schema(
-            {vol.Required("shop"): cv.string, vol.Optional("tracking_end"): cv.string}
+            {
+                vol.Required("shop"): cv.string,
+                vol.Optional("tracking_end"): cv.string,
+                vol.Optional("item"): cv.string,
+            }
         ),
         supports_response=SupportsResponse.ONLY,
     )

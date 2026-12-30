@@ -40,7 +40,8 @@ def test_surprise_stays_hidden():
 
 from nodes.answer import spoken_answer  # noqa: E402
 from nodes.collected import COLLECTED, NONE_WAITING, WHICH_ONE, collected_reply, mark_collected  # noqa: E402
-from nodes.collection import reminder_message, waiting_parcels  # noqa: E402
+from nodes.collection import reminder_due, waiting_parcels  # noqa: E402
+from nodes.reminder_words import plain_line  # noqa: E402
 from nodes.tracking_end import tracking_end, tracking_end_spoken  # noqa: E402
 
 
@@ -53,9 +54,18 @@ def test_reminder_lists_waiting_soonest_first():
                "b": waiting("B", "33TEST0002222", collect_by="2027-01-06"),
                "c": {"status": "on_the_way", "sender_name": "C"}}
     assert [p["sender_name"] for p in waiting_parcels(parcels)] == ["B", "A"]
-    assert reminder_message(waiting_parcels(parcels), TODAY)[1] == "2 parcels are waiting to be collected."
+    assert plain_line(waiting_parcels(parcels), TODAY) == "There are still 2 parcels waiting to be picked up."
     one = [waiting("A", None, collect_by="2027-01-02")]
-    assert reminder_message(one, TODAY)[1] == "A parcel from A is ready to collect, which was due by Saturday 2 January."
+    assert plain_line(one, TODAY) == "There's still a parcel from A waiting to be picked up, which was due by Saturday 2 January."
+
+
+def test_no_reminder_on_the_day_the_alert_went_out():
+    one = [waiting("A", None)]
+    assert not reminder_due(True, one, TODAY.isoformat(), TODAY)
+    assert reminder_due(True, one, "2000-01-01", TODAY)
+    assert reminder_due(True, one, None, TODAY)
+    assert not reminder_due(True, [], None, TODAY)
+    assert not reminder_due(False, one, None, TODAY)
 
 
 def test_mark_collected_by_shop_or_tracking_end():

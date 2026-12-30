@@ -11,6 +11,11 @@ mark_surprise:
       example: "4821"
       selector:
         text:
+    item:
+      required: false
+      example: Blue mug
+      selector:
+        text:
 mark_collected:
   fields:
     shop:
