@@ -90,3 +90,11 @@ def test_surprise_by_shop_and_item_masks_only_that_parcel():
     out, left = apply_marks(parcels, pending, TODAY)
     assert result == "waiting" and not left
     assert [p["contents"] for p in out.values() if p.get("surprise")] == [["Teapot Blue"]]
+
+
+def test_consignment_number_matches_the_article_number_it_starts():
+    from nodes.match import same_tracking
+    p = apply_notice({}, n(ON_THE_WAY, tracking="33TST12345670100091090"), TODAY)
+    assert find_parcel(p, n(DELIVERED, who="Online Seller", tracking="33TST1234567")) is not None
+    assert same_tracking("33TST1234567", "33tst1234567 01000")
+    assert not same_tracking("33TST1234", "33TST12345670100091090")  # too short to trust

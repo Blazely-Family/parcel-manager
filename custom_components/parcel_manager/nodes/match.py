@@ -5,7 +5,9 @@ Out: find_parcel() -> the key of the listed parcel, or None for a new one
      item_fits() / is_generic_name() helpers, also used by surprise marking
 
 Tried in order; the first step that picks out exactly one parcel wins.
-1. The same tracking number, from any carrier or shop.
+1. The same tracking number, from any carrier or shop. A carrier's short
+   consignment number and the longer article number that starts with it
+   (AusPost does this) count as the same (same_tracking).
 2. The same order number (shops like Amazon). One order can ship as several
    parcels: a "shipped" notice naming other items is a new parcel; if more
    than one is listed, the item name must pick one, else nothing matches
@@ -77,11 +79,34 @@ def _one(keys: list[str]) -> str | None:
     return keys[0] if len(keys) == 1 else None
 
 
+_MIN_TRACKING_PREFIX = 10
+
+
+def same_tracking(a: str | None, b: str | None) -> bool:
+    """Same number, or one starts with the other (at least 10 characters).
+
+    AusPost's consignment number (e.g. 33ABC1234567) starts its longer
+    article number (33ABC123456701000910908); emails use either.
+    """
+    a = re.sub(r"[^A-Z0-9]", "", (a or "").upper())
+    b = re.sub(r"[^A-Z0-9]", "", (b or "").upper())
+    if not a or not b:
+        return False
+    short, long = sorted((a, b), key=len)
+    return short == long or (len(short) >= _MIN_TRACKING_PREFIX and long.startswith(short))
+
+
 def find_parcel(parcels: Parcels, notice: Notice) -> str | None:
     if notice.tracking:
         for k, p in parcels.items():
             if p.get("tracking") == notice.tracking or notice.tracking in (p.get("other_tracking") or []):
                 return k
+        loose = [
+            k for k, p in parcels.items()
+            if any(same_tracking(notice.tracking, t) for t in [p.get("tracking"), *(p.get("other_tracking") or [])])
+        ]
+        if len(loose) == 1:
+            return loose[0]
 
     if notice.order:
         same_order = [k for k, p in parcels.items() if notice.order in (p.get("orders") or [])]

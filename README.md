@@ -112,7 +112,7 @@ sequence:
 
 ## Several parcels from one shop
 
-Shops like Amazon often leave the tracking number out. Parcel Manager then tells parcels apart by order number, then by item name (shops cut long names short, so one only has to start the other). A generic sender such as "Online Seller" never matches a parcel on its own, and a shop name alone only matches when exactly one parcel from that shop is listed. An email that could be about more than one parcel changes nothing, rather than the wrong one. A notice that names a second tracking number for a listed parcel (the shop's and the carrier's) remembers both.
+Shops like Amazon often leave the tracking number out. Parcel Manager then tells parcels apart by order number, then by item name (shops cut long names short, so one only has to start the other). A generic sender such as "Online Seller" never matches a parcel on its own, and a shop name alone only matches when exactly one parcel from that shop is listed. An email that could be about more than one parcel changes nothing, rather than the wrong one. A notice that names a second tracking number for a listed parcel (the shop's and the carrier's) remembers both. A carrier's short consignment number matches the longer article number that starts with it (at least 10 characters), so a "collected" email that only gives the short one still clears the parcel.
 
 ## Surprises: `parcel_manager.mark_surprise`
 

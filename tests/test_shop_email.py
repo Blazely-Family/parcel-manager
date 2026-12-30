@@ -184,3 +184,19 @@ def test_order_and_subject_item_read_when_the_reader_leaves_them_out():
     plain = Email("shop@example.com", "delivered: order # 222-0000002-0000002", "", TODAY)
     assert order_in_email(plain) == "222-0000002-0000002"
     assert order_in_email(Email("x@example.com", "Your order is on its way", "Track it here", TODAY)) is None
+
+
+def test_short_consignment_number_clears_the_long_article_number():
+    # The shop gave the long article number; the carrier's "collected" email
+    # (hand-forwarded, so read by the shop reader) only has the consignment.
+    long_number = "33TST12345670100091090"
+    listed = apply_notice({}, Notice("Shop email", ON_THE_WAY, "Example Shop", long_number, None, TODAY), TODAY)
+    collected = Email(
+        sender="someone@example.com",
+        subject="Fwd: Your parcel from Online Seller has been collected",
+        text="Delivered From Online Seller Tracking number: 33TST1234567 Collected from: Sampletown Post Office",
+        received=TODAY,
+    )
+    n = to_notice(answer(status="delivered", shop="Online Seller", tracking_number=""), collected, {}, TODAY, listed)
+    assert n.tracking == "33TST1234567"
+    assert apply_notice(listed, n, TODAY) == {}
