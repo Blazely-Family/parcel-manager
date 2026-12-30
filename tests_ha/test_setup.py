@@ -544,3 +544,45 @@ async def test_two_parcels_from_one_shop_stay_apart_and_one_is_a_surprise(hass, 
     await hass.async_block_till_done()
     left = hass.states.get("sensor.parcel_manager_expected_parcels")
     assert left.state == "1" and left.attributes["parcels"][0]["sender_name"] is None  # the surprise is left
+
+
+async def test_who_its_for_from_mailbox_and_from_voice(hass, freezer):
+    await _setup(hass, freezer, "2027-01-04T07:00:00+11:00")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.data, "people": "Sam: sam@example.com\nAlex: alex@example.com"}
+    )
+    await hass.async_block_till_done()
+
+    # Auto-forwarded from Sam's mailbox: the headers keep where it was first sent.
+    BODIES["w1"] = "Tracking number: 33TEST0000041\nExpected delivery: By Friday 08 Jan 2027"
+    hass.bus.async_fire("imap_content", {
+        "entry_id": IMAP_ID, "uid": "w1", "sender": SENDER, "date": dt_util.now(),
+        "subject": "Your parcel from Example Shop is on its way",
+        "headers": {"To": ("Sam <sam+shop@example.com>",), "X-Forwarded-To": ("parcels@example.org",)},
+    })
+    # From a shared mailbox nobody is listed for: stays unknown.
+    BODIES["w2"] = "Tracking number: 33TEST0000042\nExpected delivery: By Friday 08 Jan 2027"
+    hass.bus.async_fire("imap_content", {
+        "entry_id": IMAP_ID, "uid": "w2", "sender": SENDER, "date": dt_util.now(),
+        "subject": "Your parcel from Other Shop is on its way",
+        "headers": {"To": ("family@example.com",)},
+    })
+    await hass.async_block_till_done()
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert "a parcel addressed to Sam from Example Shop" in answer["summary"]
+    assert {p["sender_name"]: p["for"] for p in answer["parcels"]} == {"Example Shop": "Sam", "Other Shop": None}
+
+    reply = await hass.services.async_call(
+        DOMAIN, "mark_for", {"shop": "Other Shop", "person": "Alex"}, blocking=True, return_response=True
+    )
+    assert reply["result"] == "marked" and "for Alex" in reply["reply_with"]
+    reply = await hass.services.async_call(
+        DOMAIN, "mark_surprise", {"shop": "Example Shop", "for_person": "Alex"}, blocking=True, return_response=True
+    )
+    assert reply["result"] == "marked"
+    answer = await hass.services.async_call(DOMAIN, "expected", {}, blocking=True, return_response=True)
+    assert "a parcel for Alex from Other Shop" in answer["summary"]
+    assert "Example Shop" not in answer["summary"] and answer["summary"].count("Alex") == 1
+    attrs = hass.states.get("sensor.parcel_manager_expected_parcels").attributes["parcels"]
+    assert sorted(str(p["for"]) for p in attrs) == ["Alex", "None"]  # the surprise's name is hidden

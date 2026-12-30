@@ -46,6 +46,7 @@ class Email:
     subject: str
     text: str  # body as plain text (HTML already stripped)
     received: date | None  # the day it was sent, when the email says
+    to: tuple[str, ...] = ()  # addresses it was first sent to (before forwarding)
 
 
 @dataclass(frozen=True)
@@ -63,3 +64,4 @@ class Notice:
     collect_place: str | None = None  # where to pick it up (awaiting collection)
     collect_by: date | None = None  # last day to pick it up, when the email says
     order: str | None = None  # the shop's order number, when the email has one
+    recipient: str | None = None  # who it's for, when the email makes it clear (nodes/recipient.py)

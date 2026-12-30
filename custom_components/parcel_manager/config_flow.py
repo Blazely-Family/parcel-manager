@@ -2,7 +2,8 @@
 
 In:  what the person fills in on HA's standard form
 Out: one entry holding the IMAP entry, the gate, the phones, the panel
-     script and (optionally) the AI Task entity that reads shop emails
+     script, (optionally) the AI Task entity that reads shop emails, and
+     (optionally) the people list for "who's it for" (nodes/recipient.py)
 
 The same form is used to set up and to Configure, built once in _schema().
 Phones are listed from the Companion app notify actions that exist when the
@@ -29,6 +30,7 @@ from .const import (
     CONF_GATE,
     CONF_IMAP_ENTRY,
     CONF_PANEL_SCRIPT,
+    CONF_PEOPLE,
     CONF_PHONES,
     CONF_SHOP_READER,
     DOMAIN,
@@ -68,6 +70,9 @@ def _schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
             ),
             vol.Optional(CONF_SHOP_READER, description=keep(CONF_SHOP_READER)): (
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="ai_task"))
+            ),
+            vol.Optional(CONF_PEOPLE, description=keep(CONF_PEOPLE)): (
+                selector.TextSelector(selector.TextSelectorConfig(multiline=True))
             ),
         }
     )

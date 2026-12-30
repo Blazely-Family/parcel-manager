@@ -22,7 +22,7 @@ from . import ParcelConfigEntry
 from .entity import ParcelEntity
 from .nodes.notice import KINDS
 
-_PARCEL_FIELDS = ("sender_name", "status", "by_date", "tracking", "carrier", "first_seen")
+_PARCEL_FIELDS = ("sender_name", "status", "by_date", "tracking", "carrier", "first_seen", "for", "for_source")
 
 
 async def async_setup_entry(

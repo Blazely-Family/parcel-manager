@@ -9,14 +9,16 @@
           "gate": "Gate",
           "phones": "Phones",
           "panel_script": "Panel announcement script",
-          "shop_reader": "Shop email reader (AI Task)"
+          "shop_reader": "Shop email reader (AI Task)",
+          "people": "People (who parcels are for)"
         },
         "data_description": {
           "imap_entry": "The IMAP entry that reads the mailbox carrier notices are sent to. Use a mailbox that gets nothing else.",
           "gate": "The gate to check and open. Pick the cover that reads the gate's position sensor.",
           "phones": "Companion app phones that get the nudge, with an Open for delivery button.",
           "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels.",
-          "shop_reader": "Optional. An AI Task entity that reads delivery emails from shops, which fixed carrier rules can't. Use a local model with no Home Assistant tools. Leave empty to read carrier emails only."
+          "shop_reader": "Optional. An AI Task entity that reads delivery emails from shops, which fixed carrier rules can't. Use a local model with no Home Assistant tools. Leave empty to read carrier emails only.",
+          "people": "Optional. One person per line: their name, a colon, then their email addresses and any other names shops use for them, e.g. \"Sam: sam@example.com, Samuel\". A parcel emailed to one of these addresses, or that greets one of these names, is said to be addressed to that person. Leave shared mailboxes out, so their parcels stay unknown instead of guessed."
         }
       }
     },
@@ -33,14 +35,16 @@
           "gate": "Gate",
           "phones": "Phones",
           "panel_script": "Panel announcement script",
-          "shop_reader": "Shop email reader (AI Task)"
+          "shop_reader": "Shop email reader (AI Task)",
+          "people": "People (who parcels are for)"
         },
         "data_description": {
           "imap_entry": "The IMAP entry that reads the mailbox carrier notices are sent to. Use a mailbox that gets nothing else.",
           "gate": "The gate to check and open. Pick the cover that reads the gate's position sensor.",
           "phones": "Companion app phones that get the nudge, with an Open for delivery button.",
           "panel_script": "Optional. A script with a message field, run with the nudge text, e.g. one that speaks on wall panels.",
-          "shop_reader": "Optional. An AI Task entity that reads delivery emails from shops, which fixed carrier rules can't. Use a local model with no Home Assistant tools. Leave empty to read carrier emails only."
+          "shop_reader": "Optional. An AI Task entity that reads delivery emails from shops, which fixed carrier rules can't. Use a local model with no Home Assistant tools. Leave empty to read carrier emails only.",
+          "people": "Optional. One person per line: their name, a colon, then their email addresses and any other names shops use for them, e.g. \"Sam: sam@example.com, Samuel\". A parcel emailed to one of these addresses, or that greets one of these names, is said to be addressed to that person. Leave shared mailboxes out, so their parcels stay unknown instead of guessed."
         }
       }
     }
@@ -132,7 +136,7 @@
     },
     "mark_surprise": {
       "name": "Mark parcel as a surprise",
-      "description": "Hides a parcel's shop, contents and tracking number everywhere. Works before the parcel is listed (the next one from that shop).",
+      "description": "Hides a parcel's shop, contents, tracking number and who it's for everywhere. Works before the parcel is listed (the next one from that shop).",
       "fields": {
         "shop": {
           "name": "Shop",
@@ -145,6 +149,32 @@
         "item": {
           "name": "Item",
           "description": "What's in it, as the shop's email names it. Picks one of several parcels from the same shop."
+        },
+        "for_person": {
+          "name": "For",
+          "description": "Optional. Who the surprise is for. Kept hidden like the rest of the surprise."
+        }
+      }
+    },
+    "mark_for": {
+      "name": "Mark who a parcel is for",
+      "description": "Says who a parcel is for. Beats what the email suggested. Works before the parcel is listed (the next one from that shop).",
+      "fields": {
+        "person": {
+          "name": "Person",
+          "description": "Who it's for."
+        },
+        "shop": {
+          "name": "Shop",
+          "description": "Who the parcel is from."
+        },
+        "tracking_end": {
+          "name": "Tracking number end",
+          "description": "Last few digits, only needed when two parcels from that shop are listed."
+        },
+        "item": {
+          "name": "Item",
+          "description": "What's in it. Picks one of several parcels from the same shop."
         }
       }
     }
